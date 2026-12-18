@@ -1,93 +1,39 @@
 // ==========================================
-// DEFAULT SEED DATA (UPDATED FROM LATEST METRICS & CURRENT DATE)
-// ==========================================
-
-const getTodayStr = (offsetDays = 0) => {
-    const d = new Date();
-    d.setDate(d.getDate() + offsetDays);
-    return d.toISOString().split('T')[0];
-};
-
-const DEFAULT_MANUAL_DATA = [
-    { release: "11.5 Release", jira: 7, cases: 80, bugs: 3, sit: 80, bat: 80, regression: 350 },
-    { release: "11.4 Release", jira: 8, cases: 100, bugs: 5, sit: 100, bat: 100, regression: 350 },
-    { release: "11.3 and 11.2 Release", jira: 9, cases: 100, bugs: 4, sit: 100, bat: 100, regression: 350 },
-    { release: "11.1 and 11.0 Release", jira: 12, cases: 130, bugs: 4, sit: 130, bat: 130, regression: 350 },
-    { release: "10.9 Release", jira: 8, cases: 100, bugs: 2, sit: 100, bat: 100, regression: 350 },
-    { release: "10.7 Release", jira: 6, cases: 50, bugs: 3, sit: 50, bat: 50, regression: 350 }
-];
-
-const DEFAULT_PERFORMANCE_DATA = [
-    { 
-        project: "Load Test_PST 1", 
-        scripts: 10, 
-        testData: 100, 
-        dryRun: "Passed", 
-        loadTests: 5, 
-        reports: "Load Test_PST 1 Report: Completed. Response time under 200ms at peak load (500 virtual users). Zero failures recorded.",
-        recommendations: ""
-    },
-    { 
-        project: "Load Test_PST 2", 
-        scripts: 10, 
-        testData: 100, 
-        dryRun: "Passed", 
-        loadTests: 5, 
-        reports: "Load Test_PST 2 API Load Report: Completed. CPU usage peaked at 85% with 200 concurrent requests/sec. Latency within SLA.",
-        recommendations: ""
-    },
-    { 
-        project: "Load Test_PST 3", 
-        scripts: 10, 
-        testData: 100, 
-        dryRun: "Passed", 
-        loadTests: 5, 
-        reports: "Load Test_PST 3 Benchmark Report: Completed. Checked all 10 endpoints under load. Average latency: 150ms.",
-        recommendations: ""
-    },
-    { 
-        project: "Load Test_PST 4", 
-        scripts: 5, 
-        testData: 10000, 
-        dryRun: "Passed", 
-        loadTests: 3, 
-        reports: "Load Test_PST 4 High Volume Report: Completed. Processed 10,000 data records under load.",
-        recommendations: ""
-    },
-    { 
-        project: "Load Test_PST 5", 
-        scripts: 6, 
-        testData: 10000, 
-        dryRun: "Passed", 
-        loadTests: 4, 
-        reports: "Load Test_PST 5 Load Test Report: Completed with 10,000 dataset size.",
-        recommendations: ""
-    }
-];
-
-const DEFAULT_TARGETS_DATA = [
-    { id: 1, title: "Complete automated API test suite for Release 11.5", category: "Automation", date: getTodayStr(7), completed: false },
-    { id: 2, title: "Run scalability benchmark tests for Load Test_PST 4", category: "Performance", date: getTodayStr(14), completed: false },
-    { id: 3, title: "Set up bug triage workflow with Jira webhooks", category: "Infrastructure", date: getTodayStr(-2), completed: true },
-    { id: 4, title: "Review 11.5 Release regression results with stakeholders", category: "Manual", date: getTodayStr(0), completed: true }
-];
-
-// ==========================================
 // APP STATE MANAGEMENT
 // ==========================================
 
 let state = {
-    manual: DEFAULT_MANUAL_DATA,
-    performance: DEFAULT_PERFORMANCE_DATA,
-    targets: DEFAULT_TARGETS_DATA,
+    manual: [],
+    performance: [],
+    targets: [],
     theme: localStorage.getItem("qa_dashboard_theme") || "lightblue"
 };
 
-function saveState() {
-    localStorage.setItem("qa_manual_data", JSON.stringify(state.manual));
-    localStorage.setItem("qa_perf_data", JSON.stringify(state.performance));
-    localStorage.setItem("qa_targets_data", JSON.stringify(state.targets));
-    localStorage.setItem("qa_dashboard_theme", state.theme);
+// Every API call answers with the full, current data set from the database
+async function sync(method, path, body) {
+    try {
+        const res = await fetch(`/api/${path}`, {
+            method,
+            headers: { "Content-Type": "application/json" },
+            body: body && JSON.stringify(body)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+        Object.assign(state, data);
+    } catch (err) {
+        alert(`Database request failed: ${err.message}\n\nCheck that server.py is running and the page is open at http://127.0.0.1:8000`);
+        return false;
+    }
+    renderAll();
+    return true;
+}
+
+// The button is disabled while saving so a double click cannot add the record twice
+async function submitRecord(e, name, id, record) {
+    e.submitter.disabled = true;
+    const saved = await sync(id ? "PUT" : "POST", id ? `${name}/${id}` : name, record);
+    e.submitter.disabled = false;
+    return saved;
 }
 
 // ==========================================
@@ -111,8 +57,8 @@ document.addEventListener("DOMContentLoaded", () => {
     // 3. Initialize Theme
     applyTheme();
 
-    // 4. Render All Panels
-    renderAll();
+    // 4. Load data from the database and render all panels
+    sync("GET", "data");
 
     // 5. Setup Listeners
     setupTabNavigation();
@@ -180,7 +126,7 @@ function setupThemeToggle() {
             else if (state.theme === "dark") state.theme = "light";
             else state.theme = "lightblue";
             
-            saveState();
+            localStorage.setItem("qa_dashboard_theme", state.theme);
             applyTheme();
         });
     }
@@ -705,13 +651,13 @@ function openManualModal(editIndex = null) {
     
     // Reset Form
     form.reset();
-    document.getElementById("manual-edit-index").value = "";
+    document.getElementById("manual-edit-id").value = "";
 
     if (editIndex !== null) {
         title.innerText = "Edit Manual Testing Activity";
         const item = state.manual[editIndex];
         
-        document.getElementById("manual-edit-index").value = editIndex;
+        document.getElementById("manual-edit-id").value = item.id;
         document.getElementById("manual-release").value = item.release;
         document.getElementById("manual-jira").value = item.jira;
         document.getElementById("manual-cases").value = item.cases;
@@ -733,13 +679,13 @@ function openPerformanceModal(editIndex = null) {
 
     // Reset Form
     form.reset();
-    document.getElementById("performance-edit-index").value = "";
+    document.getElementById("performance-edit-id").value = "";
 
     if (editIndex !== null) {
         title.innerText = "Edit Performance Testing Activity";
         const item = state.performance[editIndex];
 
-        document.getElementById("performance-edit-index").value = editIndex;
+        document.getElementById("performance-edit-id").value = item.id;
         document.getElementById("perf-project").value = item.project;
         document.getElementById("perf-scripts").value = item.scripts;
         document.getElementById("perf-testdata").value = item.testData;
@@ -758,10 +704,10 @@ function setupForms() {
     // 1. Manual Testing Activity Submit
     const manualForm = document.getElementById("manual-form");
     if (manualForm) {
-        manualForm.addEventListener("submit", (e) => {
+        manualForm.addEventListener("submit", async (e) => {
             e.preventDefault();
             
-            const editIndexVal = document.getElementById("manual-edit-index").value;
+            const editId = document.getElementById("manual-edit-id").value;
             const record = {
                 release: document.getElementById("manual-release").value,
                 jira: parseInt(document.getElementById("manual-jira").value),
@@ -772,25 +718,19 @@ function setupForms() {
                 regression: parseInt(document.getElementById("manual-regression").value)
             };
 
-            if (editIndexVal !== "") {
-                state.manual[parseInt(editIndexVal)] = record;
-            } else {
-                state.manual.push(record);
+            if (await submitRecord(e, "manual", editId, record)) {
+                document.getElementById("manual-modal").classList.remove("active");
             }
-
-            saveState();
-            renderAll();
-            document.getElementById("manual-modal").classList.remove("active");
         });
     }
 
     // 2. Performance Testing Activity Submit
     const performanceForm = document.getElementById("performance-form");
     if (performanceForm) {
-        performanceForm.addEventListener("submit", (e) => {
+        performanceForm.addEventListener("submit", async (e) => {
             e.preventDefault();
 
-            const editIndexVal = document.getElementById("performance-edit-index").value;
+            const editId = document.getElementById("performance-edit-id").value;
             const record = {
                 project: document.getElementById("perf-project").value,
                 scripts: parseInt(document.getElementById("perf-scripts").value),
@@ -801,37 +741,26 @@ function setupForms() {
                 recommendations: document.getElementById("perf-recs").value
             };
 
-            if (editIndexVal !== "") {
-                state.performance[parseInt(editIndexVal)] = record;
-            } else {
-                state.performance.push(record);
+            if (await submitRecord(e, "performance", editId, record)) {
+                document.getElementById("performance-modal").classList.remove("active");
             }
-
-            saveState();
-            renderAll();
-            document.getElementById("performance-modal").classList.remove("active");
         });
     }
 
     // 3. New Target Form Submit
     const targetForm = document.getElementById("new-target-form");
     if (targetForm) {
-        targetForm.addEventListener("submit", (e) => {
+        targetForm.addEventListener("submit", async (e) => {
             e.preventDefault();
 
             const newTarget = {
-                id: Date.now(),
                 title: document.getElementById("target-title").value,
                 category: document.getElementById("target-category").value,
                 date: document.getElementById("target-date").value,
                 completed: false
             };
 
-            state.targets.push(newTarget);
-            saveState();
-            renderOverview();
-            renderTargets();
-            targetForm.reset();
+            if (await submitRecord(e, "targets", null, newTarget)) targetForm.reset();
         });
     }
 }
@@ -843,9 +772,7 @@ window.editManual = function(index) {
 
 window.deleteManual = function(index) {
     if (confirm("Are you sure you want to delete this manual testing activity?")) {
-        state.manual.splice(index, 1);
-        saveState();
-        renderAll();
+        sync("DELETE", `manual/${state.manual[index].id}`);
     }
 };
 
@@ -855,9 +782,7 @@ window.editPerformance = function(index) {
 
 window.deletePerformance = function(index) {
     if (confirm("Are you sure you want to delete this performance testing activity?")) {
-        state.performance.splice(index, 1);
-        saveState();
-        renderAll();
+        sync("DELETE", `performance/${state.performance[index].id}`);
     }
 };
 
@@ -914,24 +839,15 @@ function openViewerModal(title, bodyHTML) {
     document.getElementById("viewer-modal").classList.add("active");
 }
 
-window.toggleTarget = function(id) {
-    state.targets = state.targets.map(target => {
-        if (target.id === id) {
-            return { ...target, completed: !target.completed };
-        }
-        return target;
-    });
-    saveState();
-    renderOverview();
-    renderTargets();
+window.toggleTarget = async function(id) {
+    const target = state.targets.find(t => t.id === id);
+    // On failure, redraw so the checkbox goes back to what the database holds
+    if (!await sync("PUT", `targets/${id}`, { completed: !target.completed })) renderTargets();
 };
 
 window.deleteTarget = function(id) {
     if (confirm("Are you sure you want to delete this target?")) {
-        state.targets = state.targets.filter(t => t.id !== id);
-        saveState();
-        renderOverview();
-        renderTargets();
+        sync("DELETE", `targets/${id}`);
     }
 };
 

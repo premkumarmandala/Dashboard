@@ -113,24 +113,24 @@
                                 <span class="card-tag">Manual Testing</span>
                             </div>
                             <div class="card-body">
-                                <h3 id="manual-overview-title">3 Releases Active</h3>
+                                <h3 id="manual-overview-title">&ndash;</h3>
                                 <div class="stats-row">
                                     <div class="stat-item">
                                         <span class="stat-label">Total Jira</span>
-                                        <span class="stat-val" id="manual-total-jira">30</span>
+                                        <span class="stat-val" id="manual-total-jira">&ndash;</span>
                                     </div>
                                     <div class="stat-item">
                                         <span class="stat-label">Test Cases</span>
-                                        <span class="stat-val text-primary" id="manual-total-cases">300</span>
+                                        <span class="stat-val text-primary" id="manual-total-cases">&ndash;</span>
                                     </div>
                                     <div class="stat-item">
                                         <span class="stat-label">Total Bugs</span>
-                                        <span class="stat-val text-danger" id="manual-total-bugs">15</span>
+                                        <span class="stat-val text-danger" id="manual-total-bugs">&ndash;</span>
                                     </div>
                                 </div>
                             </div>
                             <div class="card-footer">
-                                <span>SIT Env: <strong id="manual-total-sit">0</strong> | BAT Env: <strong id="manual-total-bat">0</strong> | Reg: <strong id="manual-total-regression">0</strong></span>
+                                <span>SIT Env: <strong id="manual-total-sit">&ndash;</strong> | BAT Env: <strong id="manual-total-bat">&ndash;</strong> | Reg: <strong id="manual-total-regression">&ndash;</strong></span>
                                 <i data-lucide="arrow-right" class="arrow-icon"></i>
                             </div>
                         </div>
@@ -144,24 +144,24 @@
                                 <span class="card-tag">Performance Testing</span>
                             </div>
                             <div class="card-body">
-                                <h3 id="performance-overview-title">5 Projects</h3>
+                                <h3 id="performance-overview-title">&ndash;</h3>
                                 <div class="stats-row">
                                     <div class="stat-item">
                                         <span class="stat-label">APIs / Scripts</span>
-                                        <span class="stat-val" id="perf-total-scripts">30</span>
+                                        <span class="stat-val" id="perf-total-scripts">&ndash;</span>
                                     </div>
                                     <div class="stat-item">
                                         <span class="stat-label">Load Runs</span>
-                                        <span class="stat-val text-accent" id="perf-total-loads">15</span>
+                                        <span class="stat-val text-accent" id="perf-total-loads">&ndash;</span>
                                     </div>
                                     <div class="stat-item">
                                         <span class="stat-label">Dry Runs</span>
-                                        <span class="stat-val text-success" id="perf-dry-percent">100%</span>
+                                        <span class="stat-val text-success" id="perf-dry-percent">&ndash;</span>
                                     </div>
                                 </div>
                             </div>
                             <div class="card-footer">
-                                <span>Reports & Recommendations: <strong id="perf-reports-status">Ready</strong></span>
+                                <span>Reports & Recommendations: <strong id="perf-reports-status">&ndash;</strong></span>
                                 <i data-lucide="arrow-right" class="arrow-icon"></i>
                             </div>
                         </div>
@@ -178,16 +178,16 @@
                                 <h3 id="target-overview-title">Roadmap Progress</h3>
                                 <div class="progress-container">
                                     <div class="progress-bar-wrapper">
-                                        <div class="progress-bar" id="target-progress-bar" style="width: 50%;"></div>
+                                        <div class="progress-bar" id="target-progress-bar" style="width: 0%;"></div>
                                     </div>
                                     <div class="progress-meta">
-                                        <span id="target-percent-text">50% Completed</span>
-                                        <span id="target-ratio-text">2 / 4 Targets</span>
+                                        <span id="target-percent-text">&ndash;</span>
+                                        <span id="target-ratio-text">&ndash;</span>
                                     </div>
                                 </div>
                             </div>
                             <div class="card-footer">
-                                <span>Next: <strong id="target-next-milestone">QA automation sync</strong></span>
+                                <span>Next: <strong id="target-next-milestone">&ndash;</strong></span>
                                 <i data-lucide="arrow-right" class="arrow-icon"></i>
                             </div>
                         </div>
@@ -408,7 +408,7 @@
                 <button class="modal-close" data-close="manual-modal">&times;</button>
             </div>
             <form id="manual-form">
-                <input type="hidden" id="manual-edit-index" value="">
+                <input type="hidden" id="manual-edit-id" value="">
                 <div class="form-group">
                     <label for="manual-release">Release / Feature Name</label>
                     <input type="text" id="manual-release" placeholder="e.g. Release 4: Payment Integration" required>
@@ -459,7 +459,7 @@
                 <button class="modal-close" data-close="performance-modal">&times;</button>
             </div>
             <form id="performance-form">
-                <input type="hidden" id="performance-edit-index" value="">
+                <input type="hidden" id="performance-edit-id" value="">
                 <div class="form-group">
                     <label for="perf-project">Project Name</label>
                     <input type="text" id="perf-project" placeholder="e.g. Project 4: Search Engine Scaling" required>
