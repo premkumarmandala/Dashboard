@@ -3,6 +3,8 @@
    ========================================== */
 
 :root {
+    --font-main: 'Inter', system-ui, sans-serif;
+    --font-title: 'Outfit', 'Inter', system-ui, sans-serif;
     /* Transitions */
     --transition-fast: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     --transition-normal: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -40,28 +42,12 @@
     --glass-blur: blur(12px);
 }
 
-@keyframes bgBlueAnimation {
-    0% {
-        background-position: 0% 50%;
-    }
-    50% {
-        background-position: 100% 50%;
-    }
-    100% {
-        background-position: 0% 50%;
-    }
-}
-
 body.lightblue-theme {
-    background-color: #38bdf8;
-    background-attachment: fixed;
+    background: linear-gradient(180deg, #eef3f9 0%, #f8fafc 100%) fixed;
 }
 
 body.dark-theme {
-    background: linear-gradient(-45deg, #090d16, #0f172a, #1e293b, #0369a1, #0284c7, #0f172a);
-    background-size: 400% 400%;
-    animation: bgBlueAnimation 18s ease infinite;
-    background-attachment: fixed;
+    background: linear-gradient(180deg, #0b1220 0%, #0f172a 100%) fixed;
 }
 
 .dark-theme {
@@ -74,9 +60,9 @@ body.dark-theme {
     --text-muted: hsl(240, 5%, 65%);
     --text-white: hsl(0, 0%, 100%);
     
-    --primary: hsl(250, 84%, 67%);
-    --primary-light: hsl(250, 84%, 72%);
-    --primary-bg: rgba(99, 102, 241, 0.1);
+    --primary: #3b82f6;
+    --primary-light: #60a5fa;
+    --primary-bg: rgba(59, 130, 246, 0.12);
     
     --accent-emerald: hsl(150, 84%, 40%);
     --accent-emerald-bg: rgba(16, 185, 129, 0.1);
@@ -296,6 +282,8 @@ button, input, select, textarea {
 .dark-theme .theme-toggle .moon-icon { display: none; }
 .light-theme .theme-toggle .sun-icon { display: none; }
 .light-theme .theme-toggle .moon-icon { display: block; }
+.lightblue-theme .theme-toggle .sun-icon { display: none; }
+.lightblue-theme .theme-toggle .moon-icon { display: block; }
 
 /* --- MAIN CONTENT --- */
 .main-content {
