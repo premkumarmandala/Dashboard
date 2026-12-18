@@ -94,8 +94,7 @@ function saveState() {
 // CHART INSTANCES
 // ==========================================
 
-let manualChartInstance = null;
-let performanceChartInstance = null;
+let chartInstances = {};
 
 // ==========================================
 // INITIALIZATION AND EVENT LISTENERS
@@ -533,70 +532,70 @@ function renderTargets() {
 // ==========================================
 
 function renderCharts() {
-    const isDark = state.theme === "dark";
-    const textThemeColor = isDark ? "#a1a1aa" : "#71717a";
-    const gridColor = isDark ? "rgba(63, 63, 70, 0.4)" : "rgba(228, 228, 231, 0.8)";
-    
-    // 1. Manual Testing Chart
-    const manualCanvas = document.getElementById("manualChart");
-    if (manualCanvas) {
-        const labels = state.manual.map(m => m.release.replace("Release ", "R"));
-        const testCasesData = state.manual.map(m => m.cases);
-        const sitData = state.manual.map(m => m.sit !== undefined ? m.sit : m.cases);
-        const batData = state.manual.map(m => m.bat !== undefined ? m.bat : (m.pat !== undefined ? m.pat : m.cases));
-        const regressionData = state.manual.map(m => m.regression);
-        const bugsData = state.manual.map(m => m.bugs * 10); // scale bugs for visualization
+    // Colors come from the active theme's CSS variables, so charts follow theme switches
+    const css = getComputedStyle(document.body);
+    const v = name => css.getPropertyValue(name).trim();
+    const text = v('--text-muted');
+    const grid = v('--chart-grid');
 
-        if (manualChartInstance) {
-            manualChartInstance.destroy();
-        }
-
-        manualChartInstance = new Chart(manualCanvas, {
+    const draw = (id, labels, datasets, opts = {}) => {
+        const canvas = document.getElementById(id);
+        if (!canvas) return;
+        if (chartInstances[id]) chartInstances[id].destroy();
+        chartInstances[id] = new Chart(canvas, {
             type: 'bar',
             data: {
-                labels: labels,
-                datasets: [
-                    {
-                        label: 'Test Cases',
-                        data: testCasesData,
-                        backgroundColor: 'rgba(99, 102, 241, 0.75)',
-                        borderColor: 'rgb(99, 102, 241)',
-                        borderWidth: 1,
-                        borderRadius: 4
+                labels,
+                datasets: datasets.map(d => ({ borderRadius: 4, maxBarThickness: 32, categoryPercentage: 0.7, barPercentage: 0.9, ...d }))
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: {
+                        display: datasets.length > 1,
+                        position: 'top',
+                        align: 'start',
+                        labels: { color: text, usePointStyle: true, pointStyle: 'rectRounded', padding: 16, font: { family: 'Inter', size: 12 } }
                     },
-                    {
-                        label: 'SIT Env',
-                        data: sitData,
-                        backgroundColor: 'rgba(59, 130, 246, 0.75)',
-                        borderColor: 'rgb(59, 130, 246)',
-                        borderWidth: 1,
-                        borderRadius: 4
-                    },
-                    {
-                        label: 'BAT Env',
-                        data: batData,
-                        backgroundColor: 'rgba(14, 165, 233, 0.75)',
-                        borderColor: 'rgb(14, 165, 233)',
-                        borderWidth: 1,
-                        borderRadius: 4
-                    },
-                    {
-                        label: 'Regression Run',
-                        data: regressionData,
-                        backgroundColor: 'rgba(139, 92, 246, 0.75)',
-                        borderColor: 'rgb(139, 92, 246)',
-                        borderWidth: 1,
-                        borderRadius: 4
-                    },
-                    {
-                        label: 'Bugs Identified (x10)',
-                        data: bugsData,
-                        backgroundColor: 'rgba(239, 68, 68, 0.75)',
-                        borderColor: 'rgb(239, 68, 68)',
-                        borderWidth: 1,
-                        borderRadius: 4
+                    tooltip: { callbacks: opts.tooltip || {} }
+                },
+                scales: {
+                    x: { grid: { display: false }, border: { color: grid }, ticks: { color: text, font: { family: 'Inter' } } },
+                    y: {
+                        beginAtZero: true,
+                        grid: { color: grid },
+                        border: { display: false },
+                        title: { display: true, text: opts.yTitle, color: text, font: { family: 'Inter', size: 12 } },
+                        ticks: { color: text, font: { family: 'Inter' }, precision: 0 }
                     }
-                ]
+                }
+            }
+        });
+    };
+
+    // Part-to-whole pie; past 6 slices the tail folds into "Other" so hues never repeat
+    const drawPie = (id, labels, data, unit) => {
+        const canvas = document.getElementById(id);
+        if (!canvas) return;
+        if (chartInstances[id]) chartInstances[id].destroy();
+        if (labels.length > 6) {
+            data = [...data.slice(0, 5), data.slice(5).reduce((a, b) => a + b, 0)];
+            labels = [...labels.slice(0, 5), 'Other'];
+        }
+        const total = data.reduce((a, b) => a + b, 0);
+        const pct = n => (total ? Math.round(n / total * 100) : 0);
+        chartInstances[id] = new Chart(canvas, {
+            type: 'pie',
+            data: {
+                labels,
+                datasets: [{
+                    data,
+                    backgroundColor: labels.map((_, i) => v(`--series-${i + 1}`)),
+                    borderColor: v('--bg-secondary'),
+                    borderWidth: 2
+                }]
             },
             options: {
                 responsive: true,
@@ -604,116 +603,52 @@ function renderCharts() {
                 plugins: {
                     legend: {
                         position: 'bottom',
-                        labels: { color: textThemeColor, font: { family: 'Inter', size: 11 } }
-                    },
-                    tooltip: {
-                        callbacks: {
-                            label: function(context) {
-                                let label = context.dataset.label || '';
-                                if (label.includes('(x10)')) {
-                                    return `Bugs Identified: ${context.raw / 10}`;
-                                }
-                                return `${label}: ${context.raw}`;
-                            }
+                        labels: {
+                            color: text,
+                            usePointStyle: true,
+                            pointStyle: 'rectRounded',
+                            padding: 12,
+                            font: { family: 'Inter', size: 12 },
+                            // Print each slice's value and share so identity never rests on color alone
+                            generateLabels: chart => Chart.overrides.doughnut.plugins.legend.labels.generateLabels(chart)
+                                .map(l => ({ ...l, text: `${l.text}: ${data[l.index]} (${pct(data[l.index])}%)` }))
                         }
-                    }
-                },
-                scales: {
-                    x: {
-                        grid: { display: false },
-                        ticks: { color: textThemeColor, font: { family: 'Inter' } }
                     },
-                    y: {
-                        grid: { color: gridColor },
-                        ticks: { color: textThemeColor, font: { family: 'Inter' } }
-                    }
+                    tooltip: { callbacks: { label: c => ` ${c.raw} ${unit} (${pct(c.raw)}%)` } }
                 }
             }
         });
-    }
+    };
 
-    // 2. Performance Testing Chart
-    const perfCanvas = document.getElementById("performanceChart");
-    if (perfCanvas) {
-        const labels = state.performance.map(p => p.project);
-        const scriptsData = state.performance.map(p => p.scripts);
-        const testDataVal = state.performance.map(p => p.testData);
-        const loadTestsData = state.performance.map(p => p.loadTests);
+    // Manual testing
+    const releases = state.manual.map(m => m.release.replace(/\s*Release$/i, ''));
+    draw('manualExecChart', releases, [
+        { label: 'Test Cases', data: state.manual.map(m => m.cases), backgroundColor: v('--series-1') },
+        { label: 'SIT Env', data: state.manual.map(m => m.sit !== undefined ? m.sit : m.cases), backgroundColor: v('--series-2') },
+        { label: 'BAT Env', data: state.manual.map(m => m.bat !== undefined ? m.bat : (m.pat !== undefined ? m.pat : m.cases)), backgroundColor: v('--series-3') }
+    ], {
+        yTitle: 'Tests',
+        tooltip: { footer: items => items.length ? `Regression: ${state.manual[items[0].dataIndex].regression}` : '' }
+    });
+    draw('manualBugsChart', releases, [
+        { label: 'Bugs', data: state.manual.map(m => m.bugs), backgroundColor: v('--series-bugs') }
+    ], { yTitle: 'Bugs' });
+    drawPie('manualBugsPie', releases, state.manual.map(m => m.bugs), 'bugs');
 
-        if (performanceChartInstance) {
-            performanceChartInstance.destroy();
-        }
-
-        performanceChartInstance = new Chart(perfCanvas, {
-            type: 'bar',
-            data: {
-                labels: labels,
-                datasets: [
-                    {
-                        label: 'Scripts / APIs',
-                        data: scriptsData,
-                        backgroundColor: 'rgba(16, 185, 129, 0.75)',
-                        borderColor: 'rgb(16, 185, 129)',
-                        borderWidth: 1,
-                        borderRadius: 4
-                    },
-                    {
-                        label: 'Test Data (scaled /10)',
-                        data: testDataVal.map(d => d / 10),
-                        backgroundColor: 'rgba(245, 158, 11, 0.75)',
-                        borderColor: 'rgb(245, 158, 11)',
-                        borderWidth: 1,
-                        borderRadius: 4
-                    },
-                    {
-                        label: 'Load Tests Run',
-                        data: loadTestsData,
-                        backgroundColor: 'rgba(6, 182, 212, 0.75)',
-                        borderColor: 'rgb(6, 182, 212)',
-                        borderWidth: 1,
-                        borderRadius: 4
-                    }
-                ]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: 'bottom',
-                        labels: { color: textThemeColor, font: { family: 'Inter', size: 11 } }
-                    },
-                    tooltip: {
-                        callbacks: {
-                            label: function(context) {
-                                let label = context.dataset.label || '';
-                                if (label.includes('/10')) {
-                                    return `Test Data Size: ${context.raw * 10}`;
-                                }
-                                return `${label}: ${context.raw}`;
-                            }
-                        }
-                    }
-                },
-                scales: {
-                    x: {
-                        grid: { display: false },
-                        ticks: { color: textThemeColor, font: { family: 'Inter' } }
-                    },
-                    y: {
-                        grid: { color: gridColor },
-                        ticks: { color: textThemeColor, font: { family: 'Inter' } }
-                    }
-                }
-            }
-        });
-    }
+    // Performance testing
+    const projects = state.performance.map(p => p.project);
+    draw('perfWorkChart', projects, [
+        { label: 'Scripts / APIs', data: state.performance.map(p => p.scripts), backgroundColor: v('--series-1') },
+        { label: 'Load Tests Run', data: state.performance.map(p => p.loadTests), backgroundColor: v('--series-2') }
+    ], { yTitle: 'Count' });
+    draw('perfDataChart', projects, [
+        { label: 'Test Data Records', data: state.performance.map(p => p.testData), backgroundColor: v('--series-3') }
+    ], { yTitle: 'Records' });
+    drawPie('perfLoadPie', projects, state.performance.map(p => p.loadTests), 'load tests');
 }
 
 function updateChartColors() {
-    if (manualChartInstance && performanceChartInstance) {
-        renderCharts();
-    }
+    if (Object.keys(chartInstances).length) renderCharts();
 }
 
 // ==========================================

@@ -193,24 +193,65 @@
                         </div>
                     </div>
 
-                    <!-- Charts Visualization -->
+                    <!-- Charts Visualization: one section per testing type -->
+                    <h2 class="section-title"><i data-lucide="terminal"></i> Manual Testing</h2>
                     <div class="charts-section">
                         <div class="chart-container-box">
                             <div class="chart-header">
-                                <h3>Manual Testing Metrics</h3>
-                                <p class="chart-subtitle">Comparison of Test Cases vs Regression Tests vs Bugs per release</p>
+                                <h3>Tests Executed per Release</h3>
+                                <p class="chart-subtitle">Test cases written vs tests run in SIT and BAT environments</p>
                             </div>
                             <div class="canvas-wrapper">
-                                <canvas id="manualChart"></canvas>
+                                <canvas id="manualExecChart" role="img" aria-label="Grouped bar chart of test cases, SIT and BAT tests per release"></canvas>
                             </div>
                         </div>
                         <div class="chart-container-box">
                             <div class="chart-header">
-                                <h3>Performance Testing Metrics</h3>
-                                <p class="chart-subtitle">Scripts, Test Data, and Load Tests distribution by project</p>
+                                <h3>Bugs Found per Release</h3>
+                                <p class="chart-subtitle">Defects identified during each release cycle</p>
                             </div>
                             <div class="canvas-wrapper">
-                                <canvas id="performanceChart"></canvas>
+                                <canvas id="manualBugsChart" role="img" aria-label="Bar chart of bugs found per release"></canvas>
+                            </div>
+                        </div>
+                        <div class="chart-container-box">
+                            <div class="chart-header">
+                                <h3>Bug Share by Release</h3>
+                                <p class="chart-subtitle">Each release's portion of all bugs found</p>
+                            </div>
+                            <div class="canvas-wrapper">
+                                <canvas id="manualBugsPie" role="img" aria-label="Pie chart of bugs by release"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <h2 class="section-title"><i data-lucide="zap"></i> Performance Testing</h2>
+                    <div class="charts-section">
+                        <div class="chart-container-box">
+                            <div class="chart-header">
+                                <h3>Scripts &amp; Load Tests per Project</h3>
+                                <p class="chart-subtitle">APIs scripted vs load test runs executed</p>
+                            </div>
+                            <div class="canvas-wrapper">
+                                <canvas id="perfWorkChart" role="img" aria-label="Grouped bar chart of scripts and load tests per project"></canvas>
+                            </div>
+                        </div>
+                        <div class="chart-container-box">
+                            <div class="chart-header">
+                                <h3>Test Data Volume per Project</h3>
+                                <p class="chart-subtitle">Number of test data records used in load tests</p>
+                            </div>
+                            <div class="canvas-wrapper">
+                                <canvas id="perfDataChart" role="img" aria-label="Bar chart of test data records per project"></canvas>
+                            </div>
+                        </div>
+                        <div class="chart-container-box">
+                            <div class="chart-header">
+                                <h3>Load Test Share by Project</h3>
+                                <p class="chart-subtitle">Each project's portion of all load test runs</p>
+                            </div>
+                            <div class="canvas-wrapper">
+                                <canvas id="perfLoadPie" role="img" aria-label="Pie chart of load tests by project"></canvas>
                             </div>
                         </div>
                     </div>
