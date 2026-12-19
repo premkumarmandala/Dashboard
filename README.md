@@ -45,6 +45,47 @@ $pg = "C:\Program Files\PostgreSQL\18\bin"
 
 Already set up before? Run `db/schema.sql` again (it adds new tables and columns and leaves your data alone), then step 3 if `.env` has no `APP_DB_USER` yet.
 
+## Using Supabase instead of a local PostgreSQL
+
+Supabase is hosted PostgreSQL, so only the database moves. The pages still talk to `server.py`, and `server.py` talks to the database. Supabase's own API and keys are not used.
+
+1. On supabase.com, create a project in the region nearest you (each request opens a new connection to it). Keep the database password.
+2. Click **Connect** and pick **Session pooler** (the Direct connection needs IPv6). Put its host and user in `.env` in place of the local values:
+
+```
+PGHOST=aws-0-ap-south-1.pooler.supabase.com
+PGPORT=5432
+PGDATABASE=postgres
+PGUSER=postgres.your-project-ref
+PGPASSWORD=your-supabase-database-password
+PGSSLMODE=require
+```
+
+Use port 5432 (session mode), not 6543.
+
+3. Create the tables (asks for the database password):
+
+```powershell
+$pg = "C:\Program Files\PostgreSQL\18\bin"
+$db = "host=YOUR-PGHOST port=5432 dbname=postgres user=postgres.your-project-ref sslmode=require"
+& "$pg\psql.exe" $db -f db/schema.sql -f db/seed.sql
+```
+
+To bring your current data instead of the seed rows: before step 2, while `.env` still points at the local database, run `python server.py backup`. In step 3, run only `-f db/schema.sql`, then copy the rows one table at a time, parents first (it asks for the password for each table):
+
+```powershell
+foreach ($t in "manual_testing", "performance_testing", "targets", "projects", "project_tables", "project_rows", "project_targets", "qa_share") {
+    & "$pg\pg_restore.exe" --data-only -t $t -t "${t}_id_seq" -d $db backups\qa_dashboard-YYYYMMDD-HHMMSS.dump
+}
+```
+
+4. Run `python server.py create-db-users`. On Supabase it also:
+   - saves the user names with your project ref (`dashboard_app.your-project-ref`) when you connect through the pooler
+   - removes the Data API's access (`anon`, `authenticated`) to these tables, so nobody can read them with the project's public key
+   - lets the two users past the row-level security Supabase turns on for new tables (with no rules, it hides every row). The table rights are still what limit them.
+
+Then start the server as usual. Backups work the same way. `python test_server.py` stops with "search_path not applied" if the pooler drops its settings: if so, run it against your local database or Supabase's Direct connection.
+
 ## Run
 
 ```powershell

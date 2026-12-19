@@ -59,6 +59,8 @@ limit = server.RateLimit(2)
 assert [limit.hit("a") for _ in range(3)] == [True, True, False] and limit.hit("b")
 
 with server.connect("admin") as conn:
+    # A pooler that drops PGOPTIONS would point the tests at the real tables
+    assert conn.execute("SHOW search_path").fetchone()["search_path"] == "qa_dashboard_test", "search_path not applied: run the tests against a direct connection"
     conn.execute("CREATE SCHEMA qa_dashboard_test")
 httpd = server.Server(("127.0.0.1", 0), server.Handler)
 BASE = f"http://127.0.0.1:{httpd.server_port}"

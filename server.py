@@ -2,7 +2,7 @@
 
 Port 8000 is the editing app: this computer only, behind a login. Port 8001 serves share links, view-only.
 Settings come from .env or the environment (see README):
-  PGHOST, PGPORT, PGDATABASE   where the database is
+  PGHOST, PGPORT, PGDATABASE   where the database is (PGSSLMODE=require for Supabase or any remote host)
   PGUSER, PGPASSWORD           the database owner account: only for setup, tests and backups
   APP_DB_*, SHARE_DB_*         the limited database users the servers log in as (python server.py create-db-users)
   DASHBOARD_PASSWORD_HASH      the login password, hashed (python server.py set-password)
@@ -533,17 +533,28 @@ def create_db_users():
     saved = {}
     with connect("admin") as conn:
         database = sql.Identifier(conn.info.dbname)
+        is_super = conn.execute("SELECT rolsuper FROM pg_roles WHERE rolname = current_user").fetchone()["rolsuper"]
         for prefix, (user, rights) in users.items():
             password, name = secrets.token_urlsafe(24), sql.Identifier(user)
             exists = conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [user]).fetchone()
-            conn.execute(sql.SQL("{} ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD {}").format(
-                sql.SQL("ALTER" if exists else "CREATE"), name, sql.Literal(password)))
+            # BYPASSRLS: Supabase turns on row-level security for new tables, which with no policies hides every row.
+            # The grants below are what limit these users; this app has no row-level rules.
+            # Only a superuser may write NOSUPERUSER (Supabase's postgres isn't one, so it can't make superusers either); new roles default to it.
+            conn.execute(sql.SQL("{} ROLE {} LOGIN {} NOCREATEDB NOCREATEROLE BYPASSRLS PASSWORD {}").format(
+                sql.SQL("ALTER" if exists else "CREATE"), name, sql.SQL("NOSUPERUSER" if is_super else ""), sql.Literal(password)))
             conn.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(database, name))
             conn.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(name))
             conn.execute(sql.SQL("GRANT {} ON ALL TABLES IN SCHEMA public TO {}").format(sql.SQL(rights), name))
             # Tables that db/schema.sql adds later get the same rights
             conn.execute(sql.SQL("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT {} ON TABLES TO {}").format(sql.SQL(rights), name))
-            saved[f"{prefix}_USER"], saved[f"{prefix}_PASSWORD"] = user, password
+            ref = os.environ.get("PGUSER", "").partition(".")[2]  # Supabase's pooler wants name.project-ref, like PGUSER
+            saved[f"{prefix}_USER"], saved[f"{prefix}_PASSWORD"] = f"{user}.{ref}" if ref else user, password
+        # Supabase's public Data API logs in as anon/authenticated, which get every new table by default: this app never uses it
+        api = [r["rolname"] for r in conn.execute("SELECT rolname FROM pg_roles WHERE rolname IN ('anon', 'authenticated')")]
+        if api:
+            names = sql.SQL(", ").join(map(sql.Identifier, api))
+            conn.execute(sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {}").format(names))
+            conn.execute(sql.SQL("ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM {}").format(names))
     save_env(saved)
     print("Database users ready: dashboard_app (read and write) and dashboard_share (read only). Their passwords are in .env.")
 
@@ -559,7 +570,8 @@ def backup():
     folder.mkdir(exist_ok=True)
     database = os.environ.get("PGDATABASE", "qa_dashboard")
     out = folder / f"{database}-{time.strftime('%Y%m%d-%H%M%S')}.dump"
-    subprocess.run([pg_dump, "--format=custom", f"--file={out}", database], check=True,
+    # Only public: on Supabase the database also holds its own schemas (auth, storage...) that the owner can't fully read
+    subprocess.run([pg_dump, "--format=custom", "--schema=public", f"--file={out}", database], check=True,
                    env={**os.environ, "PGUSER": os.environ.get("PGUSER", "postgres")})
     for old in sorted(folder.glob(f"{database}-*.dump"))[:-30]:
         old.unlink()
