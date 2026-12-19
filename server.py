@@ -6,7 +6,8 @@ Settings come from .env or the environment (see README):
   PGUSER, PGPASSWORD           the database owner account: only for setup, tests and backups
   APP_DB_*, SHARE_DB_*         the limited database users the servers log in as (python server.py create-db-users)
   DASHBOARD_PASSWORD_HASH      the login password, hashed (python server.py set-password)
-  SHARE_URL                    the https:// address of a tunnel pointed at port 8001; on AppSail, the app's own address
+  SHARE_URL                    the https:// address of a tunnel pointed at port 8001; on AppSail, the app's own address;
+                               on Render, defaults to RENDER_EXTERNAL_URL
   X_ZOHO_CATALYST_LISTEN_PORT  set by Catalyst AppSail: then one port carries the app and its share links (see README)
 
 Commands: python server.py [set-password | create-db-users | backup | build-appsail]
@@ -127,7 +128,8 @@ def save_env(updates, path=ROOT / ".env"):
 load_env(ROOT / ".env")
 SHARE_PORT = 8001
 # The public address of a tunnel that points at SHARE_PORT; without one, share links work only on this computer
-SHARE_URL = (os.environ.get("SHARE_URL") or f"http://127.0.0.1:{SHARE_PORT}").rstrip("/")
+# Render sets RENDER_EXTERNAL_URL to the service's own https:// address
+SHARE_URL = (os.environ.get("SHARE_URL") or os.environ.get("RENDER_EXTERNAL_URL") or f"http://127.0.0.1:{SHARE_PORT}").strip().rstrip("/")
 APPSAIL_PORT = os.environ.get("X_ZOHO_CATALYST_LISTEN_PORT")  # set only on Catalyst AppSail
 
 
