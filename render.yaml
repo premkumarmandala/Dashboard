@@ -1,0 +1,38 @@
+# Render Blueprint: Dashboard → New → Blueprint, pick this repo, then fill in the values marked sync: false
+services:
+  - type: web
+    name: dashboard
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -u server.py
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      # server.py runs its one-port mode (app + share links on one port, 0.0.0.0) when this is set, as on AppSail
+      - key: X_ZOHO_CATALYST_LISTEN_PORT
+        value: "10000"
+      - key: PORT
+        value: "10000"
+      - key: PGHOST
+        value: aws-0-eu-west-1.pooler.supabase.com
+      - key: PGPORT
+        value: "5432"
+      - key: PGDATABASE
+        value: postgres
+      - key: PGSSLMODE
+        value: require
+      # Secrets: entered in Render's dashboard, never committed. Copy them from .env
+      - key: APP_DB_USER
+        sync: false
+      - key: APP_DB_PASSWORD
+        sync: false
+      - key: SHARE_DB_USER
+        sync: false
+      - key: SHARE_DB_PASSWORD
+        sync: false
+      - key: DASHBOARD_PASSWORD_HASH
+        sync: false
+      # The service's own address, e.g. https://dashboard.onrender.com (the server only answers requests for this host)
+      - key: SHARE_URL
+        sync: false
