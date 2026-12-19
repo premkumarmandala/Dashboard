@@ -4,11 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My Personal Dashboard</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <script src="https://unpkg.com/lucide@latest"></script>
-    <link rel="stylesheet" href="styles.css">
+    <script src="/vendor/lucide.min.js"></script>
+    <link rel="stylesheet" href="/styles.css">
 </head>
 <body class="lightblue-theme">
     <div class="home-wrapper">
@@ -17,11 +14,17 @@
                 <h1>My Personal Dashboard</h1>
                 <p class="subtitle">All my projects in one place. Open a project, or click + to start a new one.</p>
             </div>
-            <button class="theme-toggle" id="theme-toggle" aria-label="Toggle light/dark theme">
-                <i data-lucide="sun" class="sun-icon"></i>
-                <i data-lucide="moon" class="moon-icon"></i>
-                <span>Switch Theme</span>
-            </button>
+            <div class="home-actions">
+                <button class="theme-toggle" id="theme-toggle" aria-label="Toggle light/dark theme">
+                    <i data-lucide="sun" class="sun-icon"></i>
+                    <i data-lucide="moon" class="moon-icon"></i>
+                    <span>Switch Theme</span>
+                </button>
+                <button class="theme-toggle" id="logout">
+                    <i data-lucide="log-out"></i>
+                    <span>Log out</span>
+                </button>
+            </div>
         </div>
 
         <div class="overview-grid" id="project-grid">
@@ -78,118 +81,21 @@
                     <button type="button" class="btn btn-primary" id="copy-link">Copy</button>
                 </div>
             </div>
+            <div class="form-group">
+                <label for="share-expires">Link works until (leave empty for no end date)</label>
+                <input type="date" id="share-expires">
+            </div>
             <p class="share-warning" id="share-warning"></p>
             <div class="modal-footer">
+                <button type="button" class="btn btn-secondary footer-left" id="reset-link" title="Make a new link; the current one stops working">
+                    <i data-lucide="rotate-ccw"></i> Reset link
+                </button>
                 <a class="btn btn-secondary" id="open-link" target="_blank" rel="noopener">Open</a>
                 <button type="button" class="btn btn-primary" data-close>Done</button>
             </div>
         </div>
     </div>
 
-    <script>
-        const themes = ["lightblue", "dark", "light"];
-        let theme = localStorage.getItem("qa_dashboard_theme") || "lightblue";
-        const applyTheme = () => document.body.className = `${theme}-theme`;
-        applyTheme();
-        document.getElementById("theme-toggle").onclick = () => {
-            theme = themes[(themes.indexOf(theme) + 1) % themes.length];
-            localStorage.setItem("qa_dashboard_theme", theme);
-            applyTheme();
-        };
-
-        const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-        const modal = document.getElementById("project-modal");
-        let data = { projects: [], tables: [] };
-        const closeModals = () => document.querySelectorAll(".modal-overlay").forEach(m => m.classList.remove("active"));
-
-        async function api(method, path, body) {
-            try {
-                const res = await fetch(`/api/${path}`, { method, headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
-                const json = await res.json();
-                if (!res.ok) throw new Error(json.error);
-                // Merge: shareUrl and qaShareToken come only with the first load
-                return Object.assign(data, json);
-            } catch (err) {
-                alert(`Database request failed: ${err.message}\n\nCheck that server.py is running and the page is open at http://127.0.0.1:8000`);
-            }
-        }
-
-        function render() {
-            document.querySelectorAll(".user-project").forEach(el => el.remove());
-            const plus = document.getElementById("add-project");
-            data.projects.forEach((p, i) => {
-                const count = data.tables.filter(t => t.projectId === p.id).length;
-                plus.insertAdjacentHTML("beforebegin", `
-                    <div class="project-wrap user-project">
-                        <a class="metric-card project-card" href="/project.html?id=${p.id}">
-                            <div class="card-header">
-                                <div class="icon-wrapper"><i data-lucide="folder"></i></div>
-                                <span class="card-tag">Project ${i + 2}</span>
-                            </div>
-                            <h3>${esc(p.name)}</h3>
-                            <p>${count} table${count === 1 ? "" : "s"}</p>
-                        </a>
-                        <div class="card-buttons">
-                            <button class="btn-icon" data-share="${p.id}" title="Share (view only)" aria-label="Share ${esc(p.name)}"><i data-lucide="share-2"></i></button>
-                            <button class="btn-icon btn-delete" data-delete="${p.id}" title="Delete project" aria-label="Delete project ${esc(p.name)}">
-                                <i data-lucide="trash-2"></i>
-                            </button>
-                        </div>
-                    </div>`);
-            });
-            lucide.createIcons();
-        }
-
-        function openShare(id) {
-            const project = data.projects.find(p => p.id == id);
-            const [name, page, token] = id === "qa" ? ["QA Dashboard", "qa.html", data.qaShareToken] : [project.name, "project.html", project.shareToken];
-            if (!token) return alert("Share links need the newest database tables. Run db/schema.sql again (see README).");
-            const link = `${data.shareUrl}/${page}?share=${token}`;
-            document.getElementById("share-title").innerText = `Share: ${name}`;
-            document.getElementById("share-link").value = link;
-            document.getElementById("open-link").href = link;
-            document.getElementById("copy-link").innerText = "Copy";
-            document.getElementById("share-warning").innerText = data.shareUrl.startsWith("http://127.0.0.1")
-                ? "This link only works on this computer until you set SHARE_URL to your tunnel's address (see README)."
-                : "The link works while server.py and your tunnel are running.";
-            document.getElementById("share-modal").classList.add("active");
-            document.getElementById("share-link").select();
-        }
-
-        document.getElementById("copy-link").onclick = e => {
-            const input = document.getElementById("share-link");
-            navigator.clipboard.writeText(input.value).then(() => e.target.innerText = "Copied!", () => input.select());
-        };
-
-        document.getElementById("project-grid").addEventListener("click", async e => {
-            const share = e.target.closest("[data-share]");
-            if (share) return openShare(share.dataset.share);
-            const del = e.target.closest("[data-delete]");
-            if (!del) return;
-            const name = data.projects.find(p => p.id == del.dataset.delete).name;
-            if (confirm(`Delete project "${name}" with all its tables and rows? This cannot be undone.`)
-                && await api("DELETE", `projects/${del.dataset.delete}`)) render();
-        });
-
-        document.getElementById("add-project").onclick = () => {
-            document.getElementById("project-form").reset();
-            modal.classList.add("active");
-            document.getElementById("project-name").focus();
-        };
-        document.querySelectorAll("[data-close]").forEach(b => b.onclick = closeModals);
-        document.addEventListener("keydown", e => e.key === "Escape" && closeModals());
-
-        document.getElementById("project-form").onsubmit = async e => {
-            e.preventDefault();
-            e.submitter.disabled = true;
-            const name = document.getElementById("project-name").value.trim();
-            const saved = name && await api("POST", "projects", { name });
-            e.submitter.disabled = false;
-            // The newest project has the highest id
-            if (saved) location.href = `/project.html?id=${Math.max(...saved.projects.map(p => p.id))}`;
-        };
-
-        api("GET", "data").then(d => d && render());
-    </script>
+    <script src="/home.js"></script>
 </body>
 </html>

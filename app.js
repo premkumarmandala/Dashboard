@@ -20,6 +20,10 @@ async function sync(method, path, body) {
             headers: { "Content-Type": "application/json" },
             body: body && JSON.stringify(body)
         });
+        if (res.status === 401) { // the login ran out, or the server restarted
+            location.href = `/login.html?next=${encodeURIComponent(location.pathname + location.search)}`;
+            return false;
+        }
         const data = await res.json();
         if (!res.ok) throw new Error(data.error);
         Object.assign(state, data);
@@ -343,10 +347,10 @@ function renderManualTable() {
             <td>${item.regression}</td>
             <td class="actions-col">
                 <div class="action-btns">
-                    <button class="btn-icon btn-edit" onclick="editManual(${index})" title="Edit release details">
+                    <button class="btn-icon btn-edit" data-action="editManual" data-arg="${index}" title="Edit release details">
                         <i data-lucide="edit-3"></i>
                     </button>
-                    <button class="btn-icon btn-delete" onclick="deleteManual(${index})" title="Delete release record">
+                    <button class="btn-icon btn-delete" data-action="deleteManual" data-arg="${index}" title="Delete release record">
                         <i data-lucide="trash-2"></i>
                     </button>
                 </div>
@@ -381,21 +385,21 @@ function renderPerformanceTable() {
             <td><span class="badge ${dryBadgeClass}">${item.dryRun}</span></td>
             <td><span class="badge badge-info">${item.loadTests} Runs</span></td>
             <td>
-                <span class="view-btn" onclick="viewReports(${index})">
+                <span class="view-btn" data-action="viewReports" data-arg="${index}">
                     <i data-lucide="file-text"></i> View Report
                 </span>
             </td>
             <td>
-                <span class="view-btn" onclick="viewRecommendations(${index})">
+                <span class="view-btn" data-action="viewRecommendations" data-arg="${index}">
                     <i data-lucide="lightbulb"></i> Recommendations
                 </span>
             </td>
             <td class="actions-col">
                 <div class="action-btns">
-                    <button class="btn-icon btn-edit" onclick="editPerformance(${index})" title="Edit project details">
+                    <button class="btn-icon btn-edit" data-action="editPerformance" data-arg="${index}" title="Edit project details">
                         <i data-lucide="edit-3"></i>
                     </button>
-                    <button class="btn-icon btn-delete" onclick="deletePerformance(${index})" title="Delete project record">
+                    <button class="btn-icon btn-delete" data-action="deletePerformance" data-arg="${index}" title="Delete project record">
                         <i data-lucide="trash-2"></i>
                     </button>
                 </div>
@@ -457,7 +461,7 @@ function renderTargets() {
         card.innerHTML = `
             <div class="target-card-top">
                 <label class="checkbox-container">
-                    <input type="checkbox" ${target.completed ? 'checked' : ''} onchange="toggleTarget(${target.id})">
+                    <input type="checkbox" ${target.completed ? 'checked' : ''} data-toggle-target="${target.id}">
                     <span class="checkmark"></span>
                 </label>
                 <span class="target-title-text">${escapeHTML(target.title)}</span>
@@ -468,7 +472,7 @@ function renderTargets() {
                     <i data-lucide="clock"></i>
                     <span>${formatDate(target.date)}</span>
                 </span>
-                <span class="target-delete-btn" onclick="deleteTarget(${target.id})" title="Delete target">
+                <span class="target-delete-btn" data-action="deleteTarget" data-arg="${target.id}" title="Delete target">
                     <i data-lucide="trash-2"></i>
                 </span>
             </div>
@@ -771,7 +775,16 @@ function setupForms() {
     }
 }
 
-// Global actions mapped to window for inline onclick handles
+// Buttons inside rendered rows. Inline onclick= would be blocked by the page's Content-Security-Policy
+const ROW_ACTIONS = ["editManual", "deleteManual", "editPerformance", "deletePerformance", "viewReports", "viewRecommendations", "deleteTarget"];
+document.addEventListener("click", e => {
+    const el = e.target.closest("[data-action]");
+    if (el && ROW_ACTIONS.includes(el.dataset.action)) window[el.dataset.action](Number(el.dataset.arg));
+});
+document.addEventListener("change", e => {
+    if (e.target.dataset.toggleTarget) toggleTarget(Number(e.target.dataset.toggleTarget));
+});
+
 window.editManual = function(index) {
     openManualModal(index);
 };

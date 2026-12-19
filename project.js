@@ -14,6 +14,7 @@ const $ = id => document.getElementById(id);
 const tables = () => data.tables.filter(t => t.projectId === projectId);
 const rowsOf = tableId => data.rows.filter(r => r.tableId === tableId);
 const TYPES = { text: "Text", number: "Number", date: "Date" };
+const known = type => Object.hasOwn(TYPES, type) ? type : "text";
 
 // Every API call answers with the full data set, as on the QA page
 async function sync(method, path, body) {
@@ -23,6 +24,10 @@ async function sync(method, path, body) {
             headers: { "Content-Type": "application/json" },
             body: body && JSON.stringify(body)
         });
+        if (res.status === 401) { // the login ran out, or the server restarted
+            location.href = `/login.html?next=${encodeURIComponent(location.pathname + location.search)}`;
+            return false;
+        }
         const json = await res.json();
         if (!res.ok) throw new Error(json.error);
         Object.assign(data, json);
@@ -191,10 +196,11 @@ function openRowModal(tableId, rowId = null) {
     const table = data.tables.find(t => t.id === tableId);
     const row = data.rows.find(r => r.id === rowId);
     $("row-modal-title").innerText = `${row ? "Edit" : "Add"} Row: ${table.name}`;
+    // Only a known type reaches the HTML, whatever is stored
     $("row-fields").innerHTML = table.columns.map((c, i) => `
         <div class="form-group">
-            <label for="row-field-${i}">${escapeHTML(c.name)} (${TYPES[c.type]})</label>
-            <input id="row-field-${i}" type="${c.type}" ${c.type === "number" ? 'step="any"' : ""} value="${escapeHTML(row?.data[c.name] ?? "")}">
+            <label for="row-field-${i}">${escapeHTML(c.name)} (${TYPES[known(c.type)]})</label>
+            <input id="row-field-${i}" type="${known(c.type)}" ${c.type === "number" ? 'step="any"' : ""} value="${escapeHTML(row?.data[c.name] ?? "")}">
         </div>`).join("");
     openModal("row-modal");
 }

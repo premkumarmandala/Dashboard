@@ -2,11 +2,12 @@
 
 | Page | What it is |
 |---|---|
-| `index.html` | Home: a card for each project, plus a (+) card to create a new one |
+| `login.html` + `login.js` | The login page |
+| `index.html` + `home.js` | Home: a card for each project, plus a (+) card to create a new one |
 | `qa.html` + `app.js` | Project 1, the QA Dashboard |
 | `project.html` + `project.js` | A project you created: build your own tables (name + attributes), add rows and columns, see charts drawn from them |
 
-All pages share `styles.css` and get their data from PostgreSQL through `server.py`.
+All pages share `styles.css` and get their data from PostgreSQL through `server.py`. Chart.js, the Lucide icons, the fonts and the profile photo are copies in `vendor/` (pinned versions, checked against npm's published checksums when downloaded), so the pages load nothing from other websites.
 
 | Table | Holds |
 |---|---|
@@ -14,12 +15,13 @@ All pages share `styles.css` and get their data from PostgreSQL through `server.
 | `performance_testing` | Performance testing projects |
 | `targets` | Future targets |
 | `projects`, `project_tables`, `project_rows`, `project_targets` | Your own projects. A table's attributes and its rows are stored as JSON |
+| `qa_share` | The share link of Project 1 |
 
 ## First-time setup
 
-Needs PostgreSQL and Python with `pip install "psycopg[binary]"`. 
+Needs PostgreSQL and Python, then `pip install -r requirements.txt`.
 
-1. Create a file named `.env` in this folder (git ignores it, so the password is never committed):
+1. Create a file named `.env` in this folder (git ignores it, so passwords are never committed). These are the database owner's details:
 
 ```
 PGPASSWORD=your-postgres-password
@@ -39,7 +41,9 @@ $pg = "C:\Program Files\PostgreSQL\18\bin"
 
 `db/seed.sql` imports the original rows once. It skips any table that already has rows.
 
-Already set up before projects or sharing were added? Run only `db/schema.sql` again. It adds the new tables and leaves existing data alone.
+3. Create the two limited database users the servers log in as: `python server.py create-db-users`. It saves their random passwords in `.env`.
+
+Already set up before? Run `db/schema.sql` again (it adds new tables and columns and leaves your data alone), then step 3 if `.env` has no `APP_DB_USER` yet.
 
 ## Run
 
@@ -47,29 +51,73 @@ Already set up before projects or sharing were added? Run only `db/schema.sql` a
 python server.py
 ```
 
-Open http://127.0.0.1:8000. Opening `index.html` directly no longer works, because the data comes from the server.
+The first time, it asks you to choose a login password (at least 12 characters). Then open http://127.0.0.1:8000 and log in.
 
-There is no login, so the server only accepts connections from this computer.
+- Change the password: `python server.py set-password`, then restart the server.
+- A login lasts 12 hours. Restarting the server logs you out.
+- After 5 wrong passwords in a minute, logging in is blocked for the rest of that minute.
 
 ## Sharing a project (view only)
 
-Every project card on the home page has a **Share** button. It gives a link that shows only that project's Overview, Activities and Future Targets, with no way to edit.
+Every project card on the home page has a **Share** button. It gives a link that shows only that project's Overview, Activities and Future Targets, with no way to edit. In the same window you can:
+
+- **Reset link**: makes a new link. The old one stops working for everyone who has it.
+- **Link works until**: the last day the link works. Leave it empty for no end date.
 
 `server.py` runs two servers:
 
 | Port | What | Who can reach it |
 |---|---|---|
-| 8000 | The full app, with editing | Only this computer. Never share or tunnel this port |
+| 8000 | The full app, with editing, behind the login | Only this computer. Never share or tunnel this port |
 | 8001 | Share links only: view-only pages and that one project's data | This computer, plus anyone you give a link to, once a tunnel points at it |
 
 To let people on the internet open your links:
 
 1. Start a tunnel to port **8001**, for example `cloudflared tunnel --url http://localhost:8001` (free, no account; it prints an `https://….trycloudflare.com` address that changes each time you start it) or `ngrok http 8001`.
-2. Put that address in `.env`: `SHARE_URL=https://your-address.trycloudflare.com`
+2. Put that address in `.env`: `SHARE_URL=https://your-address.trycloudflare.com`. It must start with `https://`, or the server won't start.
 3. Restart `python server.py`. Share links now start with that address.
 
 Links work only while your PC, `server.py` and the tunnel are running. Each link is a long random code, so it can't be guessed. If the tunnel address changes, your old links stop working and you have to share new ones.
 
+## How it is protected
+
+- **Login** on port 8000, with the password stored only as a scrypt hash. The cookie can't be read by scripts and isn't sent by other websites.
+- Port 8000 answers only requests addressed to `127.0.0.1` or `localhost`, so a malicious website can't reach it through your browser (DNS rebinding).
+- The servers log into PostgreSQL as `dashboard_app` (read and write these tables only) and `dashboard_share` (read only), never as the owner. The server refuses to start as a superuser.
+- The share port can't change anything, rate-limits each visitor (120 requests a minute), and checks a share code before touching the database.
+- Both servers cap open connections (50) and database connections, and close silent connections after 20 seconds.
+- Every response sends security headers: a Content-Security-Policy that allows only this site's own files, no framing by other sites, no referrer. API answers are never cached.
+- The API checks what it saves: attribute names and types, value types and lengths. Database error details go to the log, not the browser.
+
+## Logs
+
+`logs/access.log` records every request and login, on both ports. It keeps 5 files of 1 MB each. Share codes are replaced with `<code>`. Behind a Cloudflare tunnel it records the visitor's real IP.
+
+## Backups
+
+`python server.py backup` saves the whole database to `backups/` with `pg_dump` and keeps the newest 30 copies. It uses the owner account from `.env`.
+
+To run it every evening at 9 pm, in a PowerShell window in this folder:
+
+```powershell
+$action = New-ScheduledTaskAction -Execute (Get-Command python).Source -Argument "server.py backup" -WorkingDirectory $PWD
+Register-ScheduledTask -TaskName "Dashboard backup" -Action $action -Trigger (New-ScheduledTaskTrigger -Daily -At 9pm)
+```
+
+To restore a backup into a new, empty database:
+
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\pg_restore.exe" -U postgres -d qa_dashboard backups\qa_dashboard-YYYYMMDD-HHMMSS.dump
+```
+
+`backups/` and `logs/` are in `.gitignore`: they hold all your data and your visitors' IPs.
+
+## Running it for real
+
+- Settings set as real environment variables override `.env`. On a server, put the passwords there (or in the host's secret store) instead of in a file.
+- `PGPASSWORD` (the owner account) is only needed for setup, tests and backups. The running servers use the two limited users.
+- If this GitHub repository is public, `db/seed.sql` publishes the QA release figures. Make the repository private if that matters. Making it private now doesn't remove them from copies made earlier.
+
 ## Test
 
-`python test_server.py` (also uses `.env`) checks the API in a temporary schema and leaves your data alone.
+`python test_server.py` (also uses `.env`) checks the API, the login and the share links in a temporary schema, and leaves your data alone.

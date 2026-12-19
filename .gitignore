@@ -1,2 +1,6 @@
 .env
+.env.tmp
 __pycache__/
+# Hold all your data and visitor details: never commit them
+backups/
+logs/

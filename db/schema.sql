@@ -60,3 +60,7 @@ ALTER TABLE projects ADD COLUMN IF NOT EXISTS share_token uuid NOT NULL DEFAULT 
 CREATE UNIQUE INDEX IF NOT EXISTS projects_share_token ON projects (share_token);
 CREATE TABLE IF NOT EXISTS qa_share (token uuid PRIMARY KEY DEFAULT gen_random_uuid());  -- the one token for Project 1, the QA dashboard
 INSERT INTO qa_share (token) SELECT gen_random_uuid() WHERE NOT EXISTS (SELECT 1 FROM qa_share);
+
+-- The last day a share link works; empty means it has no end date
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS share_expires date;
+ALTER TABLE qa_share ADD COLUMN IF NOT EXISTS expires date;
