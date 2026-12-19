@@ -6,9 +6,10 @@ Settings come from .env or the environment (see README):
   PGUSER, PGPASSWORD           the database owner account: only for setup, tests and backups
   APP_DB_*, SHARE_DB_*         the limited database users the servers log in as (python server.py create-db-users)
   DASHBOARD_PASSWORD_HASH      the login password, hashed (python server.py set-password)
-  SHARE_URL                    the https:// address of a tunnel pointed at port 8001
+  SHARE_URL                    the https:// address of a tunnel pointed at port 8001; on AppSail, the app's own address
+  X_ZOHO_CATALYST_LISTEN_PORT  set by Catalyst AppSail: then one port carries the app and its share links (see README)
 
-Commands: python server.py [set-password | create-db-users | backup]
+Commands: python server.py [set-password | create-db-users | backup | build-appsail]
 """
 import getpass
 import hashlib
@@ -30,7 +31,7 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 
 import psycopg
 from psycopg import sql
@@ -127,6 +128,7 @@ load_env(ROOT / ".env")
 SHARE_PORT = 8001
 # The public address of a tunnel that points at SHARE_PORT; without one, share links work only on this computer
 SHARE_URL = (os.environ.get("SHARE_URL") or f"http://127.0.0.1:{SHARE_PORT}").rstrip("/")
+APPSAIL_PORT = os.environ.get("X_ZOHO_CATALYST_LISTEN_PORT")  # set only on Catalyst AppSail
 
 
 def hash_password(password, salt=None):
@@ -310,6 +312,7 @@ def reject_constant(name):
 
 class Handler(BaseHTTPRequestHandler):
     db_role = "app"
+    public_host = None  # the address it also answers at on the internet: none on this computer, see OnePortHandler
     timeout = 20  # seconds a silent connection may stay open
     cookie = None  # Set-Cookie for this response, after a login or logout
 
@@ -356,7 +359,7 @@ class Handler(BaseHTTPRequestHandler):
     def authorized(self):
         """Port 8000 answers only requests addressed to this computer, and only after login. Sends any refusal itself."""
         port = self.server.server_port
-        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
+        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}", self.public_host):
             # A web page can point its own domain at 127.0.0.1 (DNS rebinding), but its requests still name that domain
             self.send(403, f"Open the dashboard at http://127.0.0.1:{port}".encode(), "text/plain")
             return False
@@ -369,6 +372,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send(302, b"", "text/plain", headers=[("Location", "/login.html?next=" + quote(self.path, safe=""))])
         return False
 
+    def cookie_flags(self):
+        # On the internet (HTTPS) the cookie must never travel unencrypted
+        return "HttpOnly; SameSite=Strict; Path=/" + ("; Secure" if self.public_host else "")
+
     def login(self, body):
         if not LOGIN_LIMIT.hit("login"):
             raise ApiError(429, "Too many tries. Wait a minute and try again.")
@@ -378,13 +385,13 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(401, "Wrong password.")
         token = secrets.token_urlsafe(32)
         SESSIONS[token] = time.time() + SESSION_SECONDS
-        self.cookie = f"{COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={SESSION_SECONDS}"
+        self.cookie = f"{COOKIE}={token}; {self.cookie_flags()}; Max-Age={SESSION_SECONDS}"
         self.log_message("login ok")
         return {"ok": True}
 
     def logout(self):
         SESSIONS.pop(self.session(), None)
-        self.cookie = f"{COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"
+        self.cookie = f"{COOKIE}=; {self.cookie_flags()}; Max-Age=0"
         return {"ok": True}
 
     def read_body(self):
@@ -488,6 +495,30 @@ class ShareHandler(Handler):
         super().do_GET()
 
 
+class OnePortHandler(Handler):
+    """Catalyst AppSail gives one port: share-link requests get ShareHandler's view-only rules and database user, the rest the login."""
+
+    @property
+    def public_host(self):
+        return urlsplit(SHARE_URL).netloc
+
+    def parse_request(self):
+        ok = super().parse_request()
+        if ok:  # decided per request, as one connection can carry several
+            path, _, query = self.path.partition("?")
+            # A share page only with a share code; the scripts and styles it loads hold no data
+            self.shared = path.startswith("/api/share/") or (
+                path in SHARE_FILES and (not path.endswith(".html") or "share" in parse_qs(query)))
+            self.db_role = (ShareHandler if self.shared else Handler).db_role
+        return ok
+
+    def authorized(self):
+        return self.shared or super().authorized()
+
+    def api(self):
+        return ShareHandler.api(self) if self.shared else super().api()
+
+
 class Server(ThreadingHTTPServer):
     allow_reuse_address = False  # on Windows, address reuse would let a second server silently share the port
     max_connections = 50
@@ -578,6 +609,19 @@ def backup():
     print(f"Backup saved: {out}")
 
 
+def build_appsail():
+    """Puts what AppSail runs in appsail/: server.py, the pages and the Linux build of the dependencies. Never .env, data or logs."""
+    out = ROOT / "appsail"
+    shutil.rmtree(out, ignore_errors=True)
+    for name in ["server.py", *set(PAGES.values())]:
+        (out / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / name, out / name)
+    # shortcut: assumes AppSail's Python 3.12 on x86-64 Linux; change both if the deploy's stack or machine differs
+    subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "-r", str(ROOT / "requirements.txt"), "-t", str(out),
+                    "--platform", "manylinux2014_x86_64", "--python-version", "3.12", "--implementation", "cp", "--only-binary=:all:"], check=True)
+    print(f"Ready to deploy: {out}")
+
+
 def main(command):
     if command == "set-password":
         return set_password()
@@ -585,10 +629,12 @@ def main(command):
         return create_db_users()
     if command == "backup":
         return backup()
+    if command == "build-appsail":
+        return build_appsail()
     if command:
-        sys.exit("Usage: python server.py [set-password | create-db-users | backup]")
-    if not SHARE_URL.startswith(("https://", f"http://127.0.0.1:{SHARE_PORT}")):
-        sys.exit("SHARE_URL must be an https:// address (your tunnel), so share links are encrypted. See README.")
+        sys.exit("Usage: python server.py [set-password | create-db-users | backup | build-appsail]")
+    if not SHARE_URL.startswith(("https://",) if APPSAIL_PORT else ("https://", f"http://127.0.0.1:{SHARE_PORT}")):
+        sys.exit("SHARE_URL must be an https:// address (your tunnel, or on AppSail the app's own address). See README.")
     if not (os.environ.get("APP_DB_USER") and os.environ.get("SHARE_DB_USER")):
         sys.exit("The servers need their own limited database users. Run once: python server.py create-db-users")
     for role in ("app", "share"):
@@ -596,11 +642,21 @@ def main(command):
             if conn.execute("SELECT rolsuper FROM pg_roles WHERE rolname = current_user").fetchone()["rolsuper"]:
                 sys.exit(f"{os.environ[DB_LOGINS[role][0]]} must not be a database superuser. Run: python server.py create-db-users")
     if not os.environ.get("DASHBOARD_PASSWORD_HASH"):
+        if APPSAIL_PORT:
+            sys.exit("Set DASHBOARD_PASSWORD_HASH in AppSail's environment variables (copy it from .env). See README.")
         print("First run: choose the password you will log in with.")
         set_password()
-    (ROOT / "logs").mkdir(exist_ok=True)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", handlers=[
-        logging.StreamHandler(), RotatingFileHandler(ROOT / "logs" / "access.log", maxBytes=1_000_000, backupCount=5, encoding="utf-8")])
+    handlers = [logging.StreamHandler()]
+    if not APPSAIL_PORT:  # AppSail keeps what the app prints in its own logs
+        (ROOT / "logs").mkdir(exist_ok=True)
+        handlers.append(RotatingFileHandler(ROOT / "logs" / "access.log", maxBytes=1_000_000, backupCount=5, encoding="utf-8"))
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", handlers=handlers)
+    if APPSAIL_PORT:
+        # Catalyst's HTTPS is in front: this one port carries the app, behind the login, and the share links
+        with Server(("0.0.0.0", int(APPSAIL_PORT)), OnePortHandler) as server:
+            print(f"My Personal Dashboard on AppSail: {SHARE_URL}", flush=True)
+            server.serve_forever()
+        return
     # Port 8000 has no HTTPS, so it listens only on this computer: never point a tunnel at it
     with Server(("127.0.0.1", 8000), Handler) as server, Server(("127.0.0.1", SHARE_PORT), ShareHandler) as share:
         threading.Thread(target=share.serve_forever, daemon=True).start()

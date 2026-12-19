@@ -153,6 +153,32 @@ To restore a backup into a new, empty database:
 
 `backups/` and `logs/` are in `.gitignore`: they hold all your data and your visitors' IPs.
 
+## Running it on Zoho Catalyst AppSail
+
+Catalyst Slate only hosts files, so the pages load there but can't log in or load data. AppSail runs `server.py` itself. It gives the app one HTTPS address on the internet, and that address carries both the app (behind the login) and the share links. It needs the database on Supabase (above), reached through the **Session pooler**.
+
+1. `python server.py build-appsail` puts what AppSail needs in `appsail/`: `server.py`, the pages and a Linux build of the dependencies. It never copies `.env`, backups or logs. Run it again after every change.
+2. In a terminal, in this folder, deploy it. Pick your org and **Python 3.12** when it asks:
+
+```powershell
+cd appsail
+catalyst deploy appsail --name dashboard --build-path "$PWD" --command "python3 -u server.py"
+```
+
+3. In the Catalyst console, open the AppSail service, copy its URL, and add these environment variables. Copy the passwords and the hash from `.env`. Never add `PGUSER` or `PGPASSWORD`, the owner account:
+
+| Variable | Value |
+|---|---|
+| `PGHOST` | the Session pooler host, e.g. `aws-0-eu-west-1.pooler.supabase.com` |
+| `PGPORT`, `PGDATABASE`, `PGSSLMODE` | `5432`, `postgres`, `require` |
+| `APP_DB_USER`, `SHARE_DB_USER` | `dashboard_app.your-project-ref`, `dashboard_share.your-project-ref` |
+| `APP_DB_PASSWORD`, `SHARE_DB_PASSWORD`, `DASHBOARD_PASSWORD_HASH` | from `.env` |
+| `SHARE_URL` | the AppSail URL, `https://…` |
+
+4. Deploy again (step 2) or restart the service. The first start fails until the variables are set.
+
+On AppSail the editing app is on the internet, protected by the login over HTTPS: use a long password. Logins live in memory, so a restart or a redeploy logs you out. Requests are logged to AppSail's logs, not to `logs/`.
+
 ## Running it for real
 
 - Settings set as real environment variables override `.env`. On a server, put the passwords there (or in the host's secret store) instead of in a file.

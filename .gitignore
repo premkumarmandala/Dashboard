@@ -4,3 +4,5 @@ __pycache__/
 # Hold all your data and visitor details: never commit them
 backups/
 logs/
+# What python server.py build-appsail makes
+appsail/

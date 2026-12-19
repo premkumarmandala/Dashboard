@@ -202,6 +202,32 @@ try:
     assert [call("GET", f"/api/share/{tokens[1]}", base=SHARE)[0] for _ in range(3)] == [200, 200, 429]
     server.SHARE_LIMIT.limit, server.SHARE_LIMIT.hits = 120, {}
 
+    # AppSail: one port carries both, so share requests get the share rules and database user, everything else the login
+    server.SHARE_URL, public = "https://dash.example", {"Host": "dash.example"}
+    one = server.Server(("127.0.0.1", 0), server.OnePortHandler)
+    ONE = f"http://127.0.0.1:{one.server_port}"
+    threading.Thread(target=one.serve_forever, daemon=True).start()
+    real_connect, used = server.connect, []
+    server.connect = lambda role="app": used.append(role) or real_connect("admin")  # the temporary schema belongs to admin
+    server.Handler.db_role, server.ShareHandler.db_role = "app", "share"
+    try:
+        assert request("GET", f"/api/share/{tokens[1]}", base=ONE, headers=public)[0] == 200 and used == ["share"]
+        assert request("GET", "/project.html?share=x", base=ONE, headers=public)[0] == 200
+        assert request("GET", "/project.js", base=ONE, headers=public)[0] == 200  # what a share page loads
+        assert request("POST", f"/api/share/{tokens[1]}", {}, base=ONE, headers=public)[0] == 405
+        assert request("GET", "/project.html", base=ONE, headers=public)[0] == 302  # no share code: the owner's page
+        assert request("GET", "/api/data", base=ONE, headers=public)[0] == 401
+        assert request("POST", "/api/projects", {"name": "x"}, base=ONE, headers=public)[0] == 401
+        assert request("GET", "/login.html", base=ONE, headers={"Host": "evil.example"})[0] == 403
+        assert request("GET", "/api/data", base=ONE, headers={**public, "Cookie": COOKIE})[0] == 200 and used[1:] == ["app"]
+        server.LOGIN_LIMIT.hits = {}
+        status, res, _ = request("POST", "/api/login", {"password": PASSWORD}, base=ONE, headers=public)
+        assert status == 200 and "; Secure" in res.getheader("Set-Cookie")
+    finally:
+        server.connect, server.SHARE_URL = real_connect, "http://127.0.0.1:8001"
+        server.Handler.db_role = server.ShareHandler.db_role = "admin"
+        one.shutdown()
+
     # Past its connection cap a server closes new connections at once
     tiny = type("Tiny", (server.Server,), {"max_connections": 1})(("127.0.0.1", 0), server.ShareHandler)
     threading.Thread(target=tiny.serve_forever, daemon=True).start()
