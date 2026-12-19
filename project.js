@@ -15,6 +15,8 @@ const tables = () => data.tables.filter(t => t.projectId === projectId);
 const rowsOf = tableId => data.rows.filter(r => r.tableId === tableId);
 const TYPES = { text: "Text", number: "Number", date: "Date" };
 const known = type => Object.hasOwn(TYPES, type) ? type : "text";
+// Same categories and badge colors as the QA page's targets
+const CATEGORY_BADGES = { Manual: "badge-danger", Performance: "badge-success", Automation: "badge-info", Infrastructure: "badge-warning" };
 
 // Every API call answers with the full data set, as on the QA page
 async function sync(method, path, body) {
@@ -76,6 +78,10 @@ function setupNavigation() {
         $("sidebar").classList.remove("active");
     }));
     $("mobile-toggle").onclick = () => $("sidebar").classList.toggle("active");
+    // On small screens the open sidebar covers the menu button, so a tap outside closes it
+    document.addEventListener("click", e => {
+        if (!$("sidebar").contains(e.target) && !$("mobile-toggle").contains(e.target)) $("sidebar").classList.remove("active");
+    });
     $("theme-toggle").onclick = () => {
         const themes = ["lightblue", "dark", "light"];
         theme = themes[(themes.indexOf(theme) + 1) % themes.length];
@@ -86,6 +92,11 @@ function setupNavigation() {
         document.querySelectorAll(".filter-chip").forEach(c => c.classList.toggle("active", c === chip));
         targetFilter = chip.dataset.filter;
         renderTargets();
+    });
+    $("global-search").addEventListener("input", () => {
+        // The overview has nothing to filter, so show the tables the search acts on
+        if ($("tab-overview")?.classList.contains("active")) document.querySelector('[data-tab="tables"]').click();
+        applySearch();
     });
 }
 
@@ -162,7 +173,7 @@ function setupForms() {
     };
 
     $("new-target-form").onsubmit = async e => {
-        if (await submit(e, "POST", "projectTargets", { projectId, title: $("target-title").value.trim(), date: $("target-date").value, completed: false })) {
+        if (await submit(e, "POST", "projectTargets", { projectId, title: $("target-title").value.trim(), category: $("target-category").value, date: $("target-date").value, completed: false })) {
             e.target.reset();
         }
     };
@@ -231,7 +242,7 @@ function cell(value, type) {
 
 function renderTables() {
     const list = tables();
-    $("tables-list").innerHTML = list.length ? "" : `<p class="empty-note">No tables yet. Click "Create Table" to add your first one.</p>`;
+    $("tables-list").innerHTML = list.length ? "" : `<p class="empty-note">No tables yet.${shareToken ? "" : ' Click "Create Table" to add your first one.'}</p>`;
     list.forEach(table => {
         const rows = rowsOf(table.id);
         $("tables-list").insertAdjacentHTML("beforeend", `
@@ -248,12 +259,12 @@ function renderTables() {
                     <table>
                         <thead><tr>${table.columns.map(c => `<th>${escapeHTML(c.name)}</th>`).join("")}<th class="actions-col">Actions</th></tr></thead>
                         <tbody>${rows.length ? rows.map(r => `
-                            <tr>${table.columns.map(c => `<td>${cell(r.data[c.name], c.type)}</td>`).join("")}
+                            <tr data-row>${table.columns.map(c => `<td>${cell(r.data[c.name], c.type)}</td>`).join("")}
                                 <td class="actions-col"><div class="action-btns">
                                     <button class="btn-icon btn-edit" data-action="editRow" data-id="${r.id}" title="Edit row" aria-label="Edit row"><i data-lucide="edit-3"></i></button>
                                     <button class="btn-icon btn-delete" data-action="deleteRow" data-id="${r.id}" title="Delete row" aria-label="Delete row"><i data-lucide="trash-2"></i></button>
                                 </div></td>
-                            </tr>`).join("") : `<tr><td colspan="${table.columns.length + 1}" class="empty-note">No rows yet. Click "+ Row".</td></tr>`}
+                            </tr>`).join("") : `<tr><td colspan="${table.columns.length + 1}" class="empty-note">No rows yet.${shareToken ? "" : ' Click "+ Row".'}</td></tr>`}
                         </tbody>
                     </table>
                 </div>
@@ -263,7 +274,7 @@ function renderTables() {
 
 function renderOverview() {
     const list = tables();
-    $("table-tiles").innerHTML = list.length ? "" : `<p class="empty-note">No tables yet. Go to Activities and click "Create Table".</p>`;
+    $("table-tiles").innerHTML = list.length ? "" : `<p class="empty-note">No tables yet.${shareToken ? "" : ' Go to Activities and click "Create Table".'}</p>`;
     $("table-charts").innerHTML = "";
     list.forEach(table => {
         const rows = rowsOf(table.id);
@@ -389,17 +400,35 @@ function renderTargets() {
         <div class="target-todo-card ${t.completed ? "completed" : ""}">
             <div class="target-card-top">
                 <label class="checkbox-container">
-                    <input type="checkbox" ${t.completed ? "checked" : ""} data-action="toggleTarget" data-id="${t.id}" aria-label="Done">
+                    <input type="checkbox" ${t.completed ? "checked" : ""} ${shareToken ? "disabled" : ""} data-action="toggleTarget" data-id="${t.id}" aria-label="Done">
                     <span class="checkmark"></span>
                 </label>
                 <span class="target-title-text">${escapeHTML(t.title)}</span>
             </div>
             <div class="target-card-meta">
+                ${t.category ? `<span class="badge ${CATEGORY_BADGES[t.category] || "badge-info"}">${escapeHTML(t.category)}</span>` : ""}
                 <span class="target-date-badge"><i data-lucide="clock"></i><span>${formatDate(t.date)}</span></span>
                 <button class="target-delete-btn" data-action="deleteTarget" data-id="${t.id}" title="Delete target" aria-label="Delete target"><i data-lucide="trash-2"></i></button>
             </div>
         </div>`).join("") : `<div class="empty-note" style="grid-column: 1 / -1;">No targets matching filter.</div>`;
     lucide.createIcons();
+    applySearch(); // every redraw ends here: renderAll calls this last, and so do the filter chips
+}
+
+// Hides table rows and targets that don't contain the search text
+function applySearch() {
+    const query = $("global-search").value.trim().toLowerCase();
+    const filter = els => els.forEach(el => el.style.display = el.textContent.toLowerCase().includes(query) ? "" : "none");
+    document.querySelectorAll("#tables-list tbody").forEach(tbody => {
+        tbody.querySelector(".no-matches")?.remove();
+        const rows = [...tbody.querySelectorAll("tr[data-row]")];
+        filter(rows);
+        if (rows.length && rows.every(r => r.style.display === "none")) {
+            const span = tbody.closest("table").tHead.rows[0].cells.length;
+            tbody.insertAdjacentHTML("beforeend", `<tr class="no-matches"><td colspan="${span}" class="empty-note">No matches for "${escapeHTML(query)}".</td></tr>`);
+        }
+    });
+    filter([...document.querySelectorAll("#targets-list-element .target-todo-card")]);
 }
 
 function escapeHTML(value) {
@@ -407,6 +436,6 @@ function escapeHTML(value) {
 }
 
 function formatDate(dateStr) {
-    const date = new Date(dateStr);
-    return isNaN(date.getTime()) ? dateStr : date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "2-digit" });
+    const date = new Date(`${dateStr}T00:00`); // local midnight; a bare "YYYY-MM-DD" is read as UTC and shows a day early west of UTC
+    return isNaN(date.getTime()) ? dateStr : date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }

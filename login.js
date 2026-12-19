@@ -1,5 +1,4 @@
-// Logs in, then goes back to the page that asked for it
-document.body.className = `${localStorage.getItem("qa_dashboard_theme") || "lightblue"}-theme`;
+// Logs in, then goes back to the page that asked for it (theme.js already set the theme)
 
 document.getElementById("login-form").onsubmit = async e => {
     e.preventDefault();

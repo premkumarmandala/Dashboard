@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,12 +8,14 @@
     <script src="/vendor/lucide.min.js"></script>
     <link rel="stylesheet" href="/styles.css">
 </head>
+
 <body class="lightblue-theme">
+    <script src="/theme.js"></script>
     <div class="home-wrapper">
         <div class="page-header home-top">
             <div>
                 <h1>My Personal Dashboard</h1>
-                <p class="subtitle">All my projects in one place. Open a project, or click + to start a new one.</p>
+                <p class="subtitle">All my projects in one place.</p>
             </div>
             <div class="home-actions">
                 <button class="theme-toggle" id="theme-toggle" aria-label="Toggle light/dark theme">
@@ -38,7 +41,8 @@
                     <p>Manual and performance testing, future targets.</p>
                 </a>
                 <div class="card-buttons">
-                    <button class="btn-icon" data-share="qa" title="Share (view only)" aria-label="Share QA Dashboard"><i data-lucide="share-2"></i></button>
+                    <button class="btn-icon" data-share="qa" title="Share (view only)"
+                        aria-label="Share QA Dashboard"><i data-lucide="share-2"></i></button>
                 </div>
             </div>
             <button class="metric-card add-project-card" id="add-project" aria-label="Create a new project">
@@ -73,7 +77,8 @@
                 <h3 id="share-title">Share</h3>
                 <button class="modal-close" data-close aria-label="Close">&times;</button>
             </div>
-            <p class="subtitle">Anyone with this link can see this project's Overview, Activities and Future Targets. They cannot change anything.</p>
+            <p class="subtitle">Anyone with this link can see this project's Overview, Activities and Future Targets.
+                They cannot change anything.</p>
             <div class="form-group share-field">
                 <label for="share-link">Share link</label>
                 <div class="share-row">
@@ -87,7 +92,8 @@
             </div>
             <p class="share-warning" id="share-warning"></p>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary footer-left" id="reset-link" title="Make a new link; the current one stops working">
+                <button type="button" class="btn btn-secondary footer-left" id="reset-link"
+                    title="Make a new link; the current one stops working">
                     <i data-lucide="rotate-ccw"></i> Reset link
                 </button>
                 <a class="btn btn-secondary" id="open-link" target="_blank" rel="noopener">Open</a>
@@ -98,4 +104,5 @@
 
     <script src="/home.js"></script>
 </body>
+
 </html>

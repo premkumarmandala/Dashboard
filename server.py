@@ -50,17 +50,17 @@ PAGES = {
     "/project.html": "project.html",
     "/project.js": "project.js",
     "/styles.css": "styles.css",
+    "/theme.js": "theme.js",
     "/vendor/chart.umd.min.js": "vendor/chart.umd.min.js",
     "/vendor/lucide.min.js": "vendor/lucide.min.js",
     "/vendor/inter.woff2": "vendor/inter.woff2",
     "/vendor/outfit.woff2": "vendor/outfit.woff2",
-    "/vendor/profile.jpg": "vendor/profile.jpg",
 }
-CONTENT_TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".jpg": "image/jpeg"}
+CONTENT_TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}
 # The login page and what it needs; everything else on port 8000 needs a login
-PUBLIC = {"/login.html", "/login.js", "/styles.css", "/vendor/inter.woff2", "/vendor/outfit.woff2", "/api/login"}
+PUBLIC = {"/login.html", "/login.js", "/styles.css", "/theme.js", "/vendor/inter.woff2", "/vendor/outfit.woff2", "/api/login"}
 # What share links may load from port 8001
-SHARE_FILES = {"/qa.html", "/app.js", "/project.html", "/project.js", "/styles.css", *(p for p in PAGES if p.startswith("/vendor/"))}
+SHARE_FILES = {"/qa.html", "/app.js", "/project.html", "/project.js", "/styles.css", "/theme.js", *(p for p in PAGES if p.startswith("/vendor/"))}
 SECURITY_HEADERS = {
     # Only this site's own files may run or load, so an injected script or a file hijacked elsewhere can't
     "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; "
@@ -81,7 +81,7 @@ TABLES = {
     "projects": ("projects", {"name": "name", "shareToken": "share_token", "shareExpires": "share_expires"}),
     "tables": ("project_tables", {"projectId": "project_id", "name": "name", "columns": "columns"}),
     "rows": ("project_rows", {"tableId": "table_id", "data": "data"}),
-    "projectTargets": ("project_targets", {"projectId": "project_id", "title": "title", "date": "due_date", "completed": "completed"}),
+    "projectTargets": ("project_targets", {"projectId": "project_id", "title": "title", "category": "category", "date": "due_date", "completed": "completed"}),
 }
 # Set only by the server (share links), or only when a record is created (the project or table it belongs to)
 NOT_WRITABLE = {"POST": {"shareToken", "shareExpires"}, "PUT": {"shareToken", "shareExpires", "projectId", "tableId"}}

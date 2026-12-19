@@ -64,3 +64,7 @@ INSERT INTO qa_share (token) SELECT gen_random_uuid() WHERE NOT EXISTS (SELECT 1
 -- The last day a share link works; empty means it has no end date
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS share_expires date;
 ALTER TABLE qa_share ADD COLUMN IF NOT EXISTS expires date;
+
+-- A project target's category, as on the QA page; empty for targets made before categories existed
+ALTER TABLE project_targets ADD COLUMN IF NOT EXISTS category text
+    CHECK (category IN ('Manual', 'Performance', 'Automation', 'Infrastructure'));

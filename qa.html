@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="styles.css">
 </head>
 <body class="lightblue-theme">
+    <script src="/theme.js"></script>
     <!-- Dashboard Wrapper -->
     <div class="dashboard-container">
         
@@ -69,20 +70,13 @@
                     </button>
                     <div class="search-bar">
                         <i data-lucide="search"></i>
-                        <input type="text" id="global-search" placeholder="Search releases, projects, or metrics...">
+                        <input type="text" id="global-search" placeholder="Search releases, projects or targets..." aria-label="Search releases, projects or targets">
                     </div>
                 </div>
                 <div class="header-right">
                     <div class="header-date" id="header-date">
                         <i data-lucide="calendar"></i>
                         <span id="current-date-span">Loading date...</span>
-                    </div>
-                    <div class="user-profile">
-                        <img src="/vendor/profile.jpg" alt="User profile icon" id="profile-img">
-                        <div class="user-info">
-                            <span class="user-name">QA Architect</span>
-                            <span class="user-role">Lead Engineer</span>
-                        </div>
                     </div>
                 </div>
             </header>
@@ -265,7 +259,7 @@
                         <div class="header-actions">
                             <button class="btn btn-primary" id="add-activity-btn">
                                 <i data-lucide="plus"></i>
-                                <span id="add-btn-text">Add Record</span>
+                                <span id="add-btn-text">Add Release</span>
                             </button>
                         </div>
                     </div>

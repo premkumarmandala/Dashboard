@@ -135,4 +135,5 @@ $("logout").onclick = async () => {
     location.href = "/login.html";
 };
 
+lucide.createIcons(); // the fixed buttons get their icons even if the database is down
 api("GET", "data").then(d => d && render());

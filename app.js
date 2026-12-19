@@ -228,33 +228,30 @@ function setupSubTabNavigation() {
 }
 
 function setupSearch() {
-    const searchInput = document.getElementById("global-search");
-    if (searchInput) {
-        searchInput.addEventListener("input", (e) => {
-            const query = e.target.value.toLowerCase();
-            
-            // Filter manual table rows
-            const manualRows = document.querySelectorAll("#manual-table-body tr");
-            manualRows.forEach(row => {
-                const text = row.innerText.toLowerCase();
-                row.style.display = text.includes(query) ? "" : "none";
-            });
+    document.getElementById("global-search").addEventListener("input", () => {
+        // The overview has nothing to filter, so show the tables the search acts on
+        if (document.getElementById("tab-overview").classList.contains("active")) {
+            document.querySelector('[data-tab="activities"]').click();
+        }
+        applySearch();
+    });
+}
 
-            // Filter performance table rows
-            const perfRows = document.querySelectorAll("#performance-table-body tr");
-            perfRows.forEach(row => {
-                const text = row.innerText.toLowerCase();
-                row.style.display = text.includes(query) ? "" : "none";
-            });
-
-            // Filter target checklist cards
-            const targetCards = document.querySelectorAll(".target-todo-card");
-            targetCards.forEach(card => {
-                const text = card.innerText.toLowerCase();
-                card.style.display = text.includes(query) ? "" : "none";
-            });
-        });
-    }
+// Also runs after every redraw, so saving a record doesn't drop the filter
+function applySearch() {
+    const query = document.getElementById("global-search").value.trim().toLowerCase();
+    const filter = els => els.forEach(el => el.style.display = el.textContent.toLowerCase().includes(query) ? "" : "none");
+    [["manual-table-body", state.manual], ["performance-table-body", state.performance]].forEach(([id, records]) => {
+        const tbody = document.getElementById(id);
+        tbody.querySelector(".no-matches")?.remove();
+        if (!records.length) return; // only the "nothing recorded" row is there
+        const rows = [...tbody.rows];
+        filter(rows);
+        if (rows.every(r => r.style.display === "none")) {
+            tbody.insertAdjacentHTML("beforeend", `<tr class="no-matches"><td colspan="8" class="empty-note">No matches for "${escapeHTML(query)}".</td></tr>`);
+        }
+    });
+    filter([...document.querySelectorAll(".target-todo-card")]);
 }
 
 // ==========================================
@@ -267,6 +264,7 @@ function renderAll() {
     renderPerformanceTable();
     renderTargets();
     renderCharts();
+    applySearch();
 }
 
 function renderOverview() {
@@ -331,7 +329,7 @@ function renderManualTable() {
     tbody.innerHTML = "";
 
     if (state.manual.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" class="text-center" style="text-align: center; color: var(--text-muted); padding: 30px;">No manual testing activities recorded yet. Click "Add Record" to start.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="text-center" style="text-align: center; color: var(--text-muted); padding: 30px;">No manual testing activities recorded yet.${shareToken ? "" : ' Click "Add Release" to start.'}</td></tr>`;
         return;
     }
 
@@ -367,7 +365,7 @@ function renderPerformanceTable() {
     tbody.innerHTML = "";
 
     if (state.performance.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" class="text-center" style="text-align: center; color: var(--text-muted); padding: 30px;">No performance projects recorded yet. Click "Add Record" to start.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="text-center" style="text-align: center; color: var(--text-muted); padding: 30px;">No performance projects recorded yet.${shareToken ? "" : ' Click "Add Project" to start.'}</td></tr>`;
         return;
     }
 
@@ -461,7 +459,7 @@ function renderTargets() {
         card.innerHTML = `
             <div class="target-card-top">
                 <label class="checkbox-container">
-                    <input type="checkbox" ${target.completed ? 'checked' : ''} data-toggle-target="${target.id}">
+                    <input type="checkbox" ${target.completed ? 'checked' : ''} ${shareToken ? 'disabled' : ''} data-toggle-target="${target.id}">
                     <span class="checkmark"></span>
                 </label>
                 <span class="target-title-text">${escapeHTML(target.title)}</span>
@@ -481,6 +479,7 @@ function renderTargets() {
     });
 
     lucide.createIcons();
+    applySearch(); // the filter chips and a failed tick redraw targets without renderAll
 }
 
 // ==========================================
@@ -885,8 +884,8 @@ function escapeHTML(str) {
 
 function formatDate(dateStr) {
     if (!dateStr) return "N/A";
-    const date = new Date(dateStr);
+    const date = new Date(`${dateStr}T00:00`); // local midnight; a bare "YYYY-MM-DD" is read as UTC and shows a day early west of UTC
     if (isNaN(date.getTime())) return dateStr;
-    const options = { month: 'short', day: 'numeric', year: '2-digit' };
+    const options = { month: 'short', day: 'numeric', year: 'numeric' };
     return date.toLocaleDateString('en-US', options);
 }

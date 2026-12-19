@@ -419,36 +419,6 @@ button, input, select, textarea {
     height: 16px;
 }
 
-.user-profile {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-
-.user-profile img {
-    width: 38px;
-    height: 38px;
-    border-radius: var(--radius-full);
-    object-fit: cover;
-    border: 2px solid var(--border-color);
-}
-
-.user-info {
-    display: flex;
-    flex-direction: column;
-}
-
-.user-name {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--text-main);
-}
-
-.user-role {
-    font-size: 12px;
-    color: var(--text-muted);
-}
-
 /* Content Wrapper */
 .content-wrapper {
     padding: 32px;
@@ -1222,6 +1192,8 @@ tr:hover td {
     border-radius: var(--radius-lg);
     width: 100%;
     max-width: 520px;
+    max-height: calc(100vh - 40px); /* tall forms scroll inside the box so Save stays reachable */
+    overflow-y: auto;
     padding: 28px;
     box-shadow: var(--shadow-lg);
     animation: zoomIn var(--transition-normal);
@@ -1275,9 +1247,6 @@ tr:hover td {
     color: var(--text-main);
     font-size: 15px;
     line-height: 1.6;
-    max-height: 480px;
-    overflow-y: auto;
-    padding-right: 8px;
 }
 
 .modal-body-content h4 {
