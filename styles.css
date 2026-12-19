@@ -598,6 +598,7 @@ button, input, select, textarea {
 .text-danger { color: var(--accent-rose); }
 .text-success { color: var(--accent-emerald); }
 .text-accent { color: var(--accent-amber); }
+.text-muted { color: var(--text-muted); }
 
 .card-footer {
     display: flex;
@@ -1338,4 +1339,104 @@ tr:hover td {
     .main-header {
         padding: 0 20px;
     }
+}
+
+/* ==========================================
+   HOME PAGE AND USER PROJECTS
+   ========================================== */
+.home-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: -24px 0 24px;
+    color: var(--text-muted);
+    font-size: 13px;
+    text-decoration: none;
+}
+.home-link:hover { color: var(--primary); }
+.home-link svg { width: 16px; height: 16px; }
+
+.home-wrapper {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 48px 32px;
+}
+.home-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+}
+.home-top .theme-toggle { width: auto; }
+a.metric-card { color: inherit; text-decoration: none; }
+.project-card:hover { border-color: var(--primary); }
+.project-card h3 {
+    font-family: var(--font-title);
+    font-size: 20px;
+}
+.project-card p { color: var(--text-muted); font-size: 14px; }
+.project-wrap { position: relative; display: flex; }
+.project-wrap > .metric-card { flex: 1; }
+.card-buttons {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    display: flex;
+    gap: 4px;
+}
+.share-field { margin-top: 20px; }
+.share-row { display: flex; gap: 8px; }
+.share-row input { flex: 1; min-width: 0; }
+.share-warning { color: var(--accent-amber); font-size: 13px; }
+
+/* Share links (?share=...): view only, so every editing control is hidden. The share server refuses writes anyway */
+.read-only #add-activity-btn,
+.read-only .actions-col,
+.read-only .target-form-card,
+.read-only .target-delete-btn,
+.read-only #create-table-btn,
+.read-only .table-card-actions,
+.read-only .home-link { display: none; }
+.read-only .checkbox-container { pointer-events: none; }
+.read-only .targets-workspace { grid-template-columns: 1fr; }
+.add-project-card {
+    align-items: center;
+    justify-content: center;
+    min-height: 180px;
+    border-style: dashed;
+    color: var(--text-muted);
+    cursor: pointer;
+    font: inherit;
+}
+.add-project-card:hover, .add-project-card:focus-visible { border-color: var(--primary); color: var(--primary); }
+.add-project-card svg { width: 40px; height: 40px; }
+
+.user-table-card {
+    background-color: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    padding: 20px;
+    margin-bottom: 24px;
+}
+.user-table-card .table-wrapper { margin-top: 16px; }
+.table-card-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.attr-row {
+    display: grid;
+    grid-template-columns: 1fr 130px auto;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 8px;
+}
+.attr-row input, .attr-row select {
+    background-color: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 10px 14px;
+    font-size: 14px;
+    color: var(--text-main);
+}
+.empty-note {
+    text-align: center;
+    color: var(--text-muted);
+    padding: 40px;
 }

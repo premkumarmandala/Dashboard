@@ -2,6 +2,9 @@
 // APP STATE MANAGEMENT
 // ==========================================
 
+// A share link (?share=<token>) opens the page view-only, with only that project's data
+const shareToken = new URLSearchParams(location.search).get("share");
+
 let state = {
     manual: [],
     performance: [],
@@ -21,7 +24,9 @@ async function sync(method, path, body) {
         if (!res.ok) throw new Error(data.error);
         Object.assign(state, data);
     } catch (err) {
-        alert(`Database request failed: ${err.message}\n\nCheck that server.py is running and the page is open at http://127.0.0.1:8000`);
+        alert(shareToken
+            ? `Could not load this dashboard: ${err.message}\n\nThe link may be wrong, or the owner's dashboard is offline.`
+            : `Database request failed: ${err.message}\n\nCheck that server.py is running and the page is open at http://127.0.0.1:8000`);
         return false;
     }
     renderAll();
@@ -58,7 +63,8 @@ document.addEventListener("DOMContentLoaded", () => {
     applyTheme();
 
     // 4. Load data from the database and render all panels
-    sync("GET", "data");
+    if (shareToken) document.body.classList.add("read-only");
+    sync("GET", shareToken ? `share/${encodeURIComponent(shareToken)}` : "data");
 
     // 5. Setup Listeners
     setupTabNavigation();

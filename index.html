@@ -3,524 +3,193 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="A premium interactive QA Testing Dashboard for Manual and Performance Testing tracking.">
-    <title>QA Testing Dashboard</title>
-    <!-- Google Fonts -->
+    <title>My Personal Dashboard</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
-    <!-- Core Stylesheet -->
     <link rel="stylesheet" href="styles.css">
 </head>
 <body class="lightblue-theme">
-    <!-- Dashboard Wrapper -->
-    <div class="dashboard-container">
-        
-        <!-- Sidebar Navigation -->
-        <aside class="sidebar" id="sidebar">
-            <div class="sidebar-brand">
-                <div class="brand-icon">
-                    <i data-lucide="shield-check"></i>
-                </div>
-                <h2>QA Hub</h2>
+    <div class="home-wrapper">
+        <div class="page-header home-top">
+            <div>
+                <h1>My Personal Dashboard</h1>
+                <p class="subtitle">All my projects in one place. Open a project, or click + to start a new one.</p>
             </div>
-            
-            <nav class="sidebar-menu">
-                <ul>
-                    <li class="active" data-tab="overview">
-                        <a href="#overview">
-                            <i data-lucide="layout-dashboard"></i>
-                            <span>Overview</span>
-                        </a>
-                    </li>
-                    <li data-tab="activities">
-                        <a href="#activities">
-                            <i data-lucide="activity"></i>
-                            <span>Activities</span>
-                        </a>
-                    </li>
-                    <li data-tab="targets">
-                        <a href="#targets">
-                            <i data-lucide="target"></i>
-                            <span>Future Targets</span>
-                        </a>
-                    </li>
-                </ul>
-            </nav>
+            <button class="theme-toggle" id="theme-toggle" aria-label="Toggle light/dark theme">
+                <i data-lucide="sun" class="sun-icon"></i>
+                <i data-lucide="moon" class="moon-icon"></i>
+                <span>Switch Theme</span>
+            </button>
+        </div>
 
-            <div class="sidebar-footer">
-                <button class="theme-toggle" id="theme-toggle" aria-label="Toggle light/dark theme">
-                    <i data-lucide="sun" class="sun-icon"></i>
-                    <i data-lucide="moon" class="moon-icon"></i>
-                    <span>Switch Theme</span>
-                </button>
-            </div>
-        </aside>
-
-        <!-- Main Workspace -->
-        <main class="main-content">
-            
-            <!-- Top Navigation Header -->
-            <header class="main-header">
-                <div class="header-left">
-                    <button class="mobile-toggle" id="mobile-toggle" aria-label="Toggle navigation menu">
-                        <i data-lucide="menu"></i>
-                    </button>
-                    <div class="search-bar">
-                        <i data-lucide="search"></i>
-                        <input type="text" id="global-search" placeholder="Search releases, projects, or metrics...">
+        <div class="overview-grid" id="project-grid">
+            <div class="project-wrap">
+                <a class="metric-card project-card" href="/qa.html">
+                    <div class="card-header">
+                        <div class="icon-wrapper"><i data-lucide="shield-check"></i></div>
+                        <span class="card-tag">Project 1</span>
                     </div>
+                    <h3>QA Dashboard</h3>
+                    <p>Manual and performance testing, future targets.</p>
+                </a>
+                <div class="card-buttons">
+                    <button class="btn-icon" data-share="qa" title="Share (view only)" aria-label="Share QA Dashboard"><i data-lucide="share-2"></i></button>
                 </div>
-                <div class="header-right">
-                    <div class="header-date" id="header-date">
-                        <i data-lucide="calendar"></i>
-                        <span id="current-date-span">Loading date...</span>
-                    </div>
-                    <div class="user-profile">
-                        <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=256&auto=format&fit=crop" alt="User profile icon" id="profile-img">
-                        <div class="user-info">
-                            <span class="user-name">QA Architect</span>
-                            <span class="user-role">Lead Engineer</span>
-                        </div>
-                    </div>
-                </div>
-            </header>
-
-            <!-- Content Area -->
-            <div class="content-wrapper">
-
-                <!-- 1. OVERVIEW TAB -->
-                <section id="tab-overview" class="tab-panel active">
-                    <div class="page-header">
-                        <div>
-                            <h1>QA Dashboard Overview</h1>
-                            <p class="subtitle">Quick summary of active testing sprints, performance projects, and target progress.</p>
-                        </div>
-                    </div>
-
-                    <!-- Highlight Cards/Tiles Grid -->
-                    <div class="overview-grid">
-                        <!-- Manual Testing Card -->
-                        <div class="metric-card manual-card clickable" data-goto="manual">
-                            <div class="card-header">
-                                <div class="icon-wrapper">
-                                    <i data-lucide="terminal"></i>
-                                </div>
-                                <span class="card-tag">Manual Testing</span>
-                            </div>
-                            <div class="card-body">
-                                <h3 id="manual-overview-title">&ndash;</h3>
-                                <div class="stats-row">
-                                    <div class="stat-item">
-                                        <span class="stat-label">Total Jira</span>
-                                        <span class="stat-val" id="manual-total-jira">&ndash;</span>
-                                    </div>
-                                    <div class="stat-item">
-                                        <span class="stat-label">Test Cases</span>
-                                        <span class="stat-val text-primary" id="manual-total-cases">&ndash;</span>
-                                    </div>
-                                    <div class="stat-item">
-                                        <span class="stat-label">Total Bugs</span>
-                                        <span class="stat-val text-danger" id="manual-total-bugs">&ndash;</span>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="card-footer">
-                                <span>SIT Env: <strong id="manual-total-sit">&ndash;</strong> | BAT Env: <strong id="manual-total-bat">&ndash;</strong> | Reg: <strong id="manual-total-regression">&ndash;</strong></span>
-                                <i data-lucide="arrow-right" class="arrow-icon"></i>
-                            </div>
-                        </div>
-
-                        <!-- Performance Testing Card -->
-                        <div class="metric-card performance-card clickable" data-goto="performance">
-                            <div class="card-header">
-                                <div class="icon-wrapper">
-                                    <i data-lucide="zap"></i>
-                                </div>
-                                <span class="card-tag">Performance Testing</span>
-                            </div>
-                            <div class="card-body">
-                                <h3 id="performance-overview-title">&ndash;</h3>
-                                <div class="stats-row">
-                                    <div class="stat-item">
-                                        <span class="stat-label">APIs / Scripts</span>
-                                        <span class="stat-val" id="perf-total-scripts">&ndash;</span>
-                                    </div>
-                                    <div class="stat-item">
-                                        <span class="stat-label">Load Runs</span>
-                                        <span class="stat-val text-accent" id="perf-total-loads">&ndash;</span>
-                                    </div>
-                                    <div class="stat-item">
-                                        <span class="stat-label">Dry Runs</span>
-                                        <span class="stat-val text-success" id="perf-dry-percent">&ndash;</span>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="card-footer">
-                                <span>Reports & Recommendations: <strong id="perf-reports-status">&ndash;</strong></span>
-                                <i data-lucide="arrow-right" class="arrow-icon"></i>
-                            </div>
-                        </div>
-
-                        <!-- Future Targets Progress Card -->
-                        <div class="metric-card target-card clickable" data-goto="targets">
-                            <div class="card-header">
-                                <div class="icon-wrapper">
-                                    <i data-lucide="compass"></i>
-                                </div>
-                                <span class="card-tag">Future Targets</span>
-                            </div>
-                            <div class="card-body">
-                                <h3 id="target-overview-title">Roadmap Progress</h3>
-                                <div class="progress-container">
-                                    <div class="progress-bar-wrapper">
-                                        <div class="progress-bar" id="target-progress-bar" style="width: 0%;"></div>
-                                    </div>
-                                    <div class="progress-meta">
-                                        <span id="target-percent-text">&ndash;</span>
-                                        <span id="target-ratio-text">&ndash;</span>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="card-footer">
-                                <span>Next: <strong id="target-next-milestone">&ndash;</strong></span>
-                                <i data-lucide="arrow-right" class="arrow-icon"></i>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Charts Visualization: one section per testing type -->
-                    <h2 class="section-title"><i data-lucide="terminal"></i> Manual Testing</h2>
-                    <div class="charts-section">
-                        <div class="chart-container-box">
-                            <div class="chart-header">
-                                <h3>Tests Executed per Release</h3>
-                                <p class="chart-subtitle">Test cases written vs tests run in SIT and BAT environments</p>
-                            </div>
-                            <div class="canvas-wrapper">
-                                <canvas id="manualExecChart" role="img" aria-label="Grouped bar chart of test cases, SIT and BAT tests per release"></canvas>
-                            </div>
-                        </div>
-                        <div class="chart-container-box">
-                            <div class="chart-header">
-                                <h3>Bugs Found per Release</h3>
-                                <p class="chart-subtitle">Defects identified during each release cycle</p>
-                            </div>
-                            <div class="canvas-wrapper">
-                                <canvas id="manualBugsChart" role="img" aria-label="Bar chart of bugs found per release"></canvas>
-                            </div>
-                        </div>
-                        <div class="chart-container-box">
-                            <div class="chart-header">
-                                <h3>Bug Share by Release</h3>
-                                <p class="chart-subtitle">Each release's portion of all bugs found</p>
-                            </div>
-                            <div class="canvas-wrapper">
-                                <canvas id="manualBugsPie" role="img" aria-label="Pie chart of bugs by release"></canvas>
-                            </div>
-                        </div>
-                    </div>
-
-                    <h2 class="section-title"><i data-lucide="zap"></i> Performance Testing</h2>
-                    <div class="charts-section">
-                        <div class="chart-container-box">
-                            <div class="chart-header">
-                                <h3>Scripts &amp; Load Tests per Project</h3>
-                                <p class="chart-subtitle">APIs scripted vs load test runs executed</p>
-                            </div>
-                            <div class="canvas-wrapper">
-                                <canvas id="perfWorkChart" role="img" aria-label="Grouped bar chart of scripts and load tests per project"></canvas>
-                            </div>
-                        </div>
-                        <div class="chart-container-box">
-                            <div class="chart-header">
-                                <h3>Test Data Volume per Project</h3>
-                                <p class="chart-subtitle">Number of test data records used in load tests</p>
-                            </div>
-                            <div class="canvas-wrapper">
-                                <canvas id="perfDataChart" role="img" aria-label="Bar chart of test data records per project"></canvas>
-                            </div>
-                        </div>
-                        <div class="chart-container-box">
-                            <div class="chart-header">
-                                <h3>Load Test Share by Project</h3>
-                                <p class="chart-subtitle">Each project's portion of all load test runs</p>
-                            </div>
-                            <div class="canvas-wrapper">
-                                <canvas id="perfLoadPie" role="img" aria-label="Pie chart of load tests by project"></canvas>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-
-                <!-- 2. ACTIVITIES TAB -->
-                <section id="tab-activities" class="tab-panel">
-                    <div class="page-header flex-header">
-                        <div>
-                            <h1>Testing Activities</h1>
-                            <p class="subtitle">Complete records of manual sprint testing and API load profiles.</p>
-                        </div>
-                        <div class="header-actions">
-                            <button class="btn btn-primary" id="add-activity-btn">
-                                <i data-lucide="plus"></i>
-                                <span id="add-btn-text">Add Record</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Toggle Inner Tabs for Tables -->
-                    <div class="sub-tabs-container">
-                        <div class="sub-tabs">
-                            <button class="sub-tab active" data-subtab="manual">
-                                <i data-lucide="terminal"></i>
-                                <span>Manual Testing</span>
-                            </button>
-                            <button class="sub-tab" data-subtab="performance">
-                                <i data-lucide="zap"></i>
-                                <span>Performance Testing</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Tables Area -->
-                    <div class="table-container-wrapper">
-                        <!-- Manual Table -->
-                        <div id="subtab-manual" class="subtab-panel active">
-                            <div class="table-wrapper">
-                                <table id="manual-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Release</th>
-                                            <th>Jira Tickets</th>
-                                            <th>Test Cases</th>
-                                            <th>Bugs Identified</th>
-                                            <th>SIT Env</th>
-                                            <th>BAT Env</th>
-                                            <th>Regression Tests</th>
-                                            <th class="actions-col">Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="manual-table-body">
-                                        <!-- Dynamically Generated -->
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-
-                        <!-- Performance Table -->
-                        <div id="subtab-performance" class="subtab-panel">
-                            <div class="table-wrapper">
-                                <table id="performance-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Project</th>
-                                            <th>Scripts / APIs</th>
-                                            <th>Test Data Size</th>
-                                            <th>Dry Run Status</th>
-                                            <th>Load Tests</th>
-                                            <th>Reports</th>
-                                            <th>Recommendations</th>
-                                            <th class="actions-col">Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="performance-table-body">
-                                        <!-- Dynamically Generated -->
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-
-                <!-- 3. FUTURE TARGETS TAB -->
-                <section id="tab-targets" class="tab-panel">
-                    <div class="page-header">
-                        <div>
-                            <h1>Future Targets & Roadmap</h1>
-                            <p class="subtitle">Manage future QA objectives, automation integrations, and key validation milestones.</p>
-                        </div>
-                    </div>
-
-                    <div class="targets-workspace">
-                        <!-- Add New Target Panel -->
-                        <div class="target-form-card">
-                            <h3><i data-lucide="plus-circle"></i> Add New Target</h3>
-                            <form id="new-target-form">
-                                <div class="form-group">
-                                    <label for="target-title">Target Objective</label>
-                                    <input type="text" id="target-title" placeholder="e.g. Integrate Selenium in CI/CD pipeline" required>
-                                </div>
-                                <div class="form-grid">
-                                    <div class="form-group">
-                                        <label for="target-category">Category</label>
-                                        <select id="target-category">
-                                            <option value="Manual">Manual Testing</option>
-                                            <option value="Performance">Performance Testing</option>
-                                            <option value="Automation">Automation Testing</option>
-                                            <option value="Infrastructure">Infrastructure</option>
-                                        </select>
-                                    </div>
-                                    <div class="form-group">
-                                        <label for="target-date">Due Date</label>
-                                        <input type="date" id="target-date" required>
-                                    </div>
-                                </div>
-                                <button type="submit" class="btn btn-primary btn-full">
-                                    <i data-lucide="plus"></i> Create Target
-                                </button>
-                            </form>
-                        </div>
-
-                        <!-- Target List Display -->
-                        <div class="targets-list-container">
-                            <div class="list-header">
-                                <h3>Target Roadmap List</h3>
-                                <div class="filters">
-                                    <button class="filter-chip active" data-filter="all">All</button>
-                                    <button class="filter-chip" data-filter="pending">Pending</button>
-                                    <button class="filter-chip" data-filter="completed">Completed</button>
-                                </div>
-                            </div>
-                            <div class="targets-list" id="targets-list-element">
-                                <!-- Dynamically Generated Target Cards -->
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
             </div>
-        </main>
+            <button class="metric-card add-project-card" id="add-project" aria-label="Create a new project">
+                <i data-lucide="plus"></i>
+                <span>New Project</span>
+            </button>
+        </div>
     </div>
 
-    <!-- ==================== MODALS ==================== -->
-
-    <!-- Manual Activity Modal (Add/Edit) -->
-    <div class="modal-overlay" id="manual-modal">
+    <div class="modal-overlay" id="project-modal">
         <div class="modal-box">
             <div class="modal-header">
-                <h3 id="manual-modal-title">Add Manual Testing Activity</h3>
-                <button class="modal-close" data-close="manual-modal">&times;</button>
+                <h3>New Project</h3>
+                <button class="modal-close" data-close aria-label="Close">&times;</button>
             </div>
-            <form id="manual-form">
-                <input type="hidden" id="manual-edit-id" value="">
+            <form id="project-form">
                 <div class="form-group">
-                    <label for="manual-release">Release / Feature Name</label>
-                    <input type="text" id="manual-release" placeholder="e.g. Release 4: Payment Integration" required>
-                </div>
-                <div class="form-grid-2">
-                    <div class="form-group">
-                        <label for="manual-jira">Jira Tickets Count</label>
-                        <input type="number" id="manual-jira" min="0" required>
-                    </div>
-                    <div class="form-group">
-                        <label for="manual-cases">Test Cases Count</label>
-                        <input type="number" id="manual-cases" min="0" required>
-                    </div>
-                </div>
-                <div class="form-grid-2">
-                    <div class="form-group">
-                        <label for="manual-bugs">Bugs Identified</label>
-                        <input type="number" id="manual-bugs" min="0" required>
-                    </div>
-                    <div class="form-group">
-                        <label for="manual-sit">SIT Env Tests</label>
-                        <input type="number" id="manual-sit" min="0" required>
-                    </div>
-                </div>
-                <div class="form-grid-2">
-                    <div class="form-group">
-                        <label for="manual-bat">BAT Env Tests</label>
-                        <input type="number" id="manual-bat" min="0" required>
-                    </div>
-                    <div class="form-group">
-                        <label for="manual-regression">Regression Tests Run</label>
-                        <input type="number" id="manual-regression" min="0" required>
-                    </div>
+                    <label for="project-name">Project name</label>
+                    <input type="text" id="project-name" placeholder="e.g. Home Budget" required maxlength="100">
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-close="manual-modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Save Activity</button>
+                    <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+                    <button type="submit" class="btn btn-primary">Create Project</button>
                 </div>
             </form>
         </div>
     </div>
 
-    <!-- Performance Activity Modal (Add/Edit) -->
-    <div class="modal-overlay" id="performance-modal">
+    <div class="modal-overlay" id="share-modal">
         <div class="modal-box">
             <div class="modal-header">
-                <h3 id="performance-modal-title">Add Performance Testing Activity</h3>
-                <button class="modal-close" data-close="performance-modal">&times;</button>
+                <h3 id="share-title">Share</h3>
+                <button class="modal-close" data-close aria-label="Close">&times;</button>
             </div>
-            <form id="performance-form">
-                <input type="hidden" id="performance-edit-id" value="">
-                <div class="form-group">
-                    <label for="perf-project">Project Name</label>
-                    <input type="text" id="perf-project" placeholder="e.g. Project 4: Search Engine Scaling" required>
+            <p class="subtitle">Anyone with this link can see this project's Overview, Activities and Future Targets. They cannot change anything.</p>
+            <div class="form-group share-field">
+                <label for="share-link">Share link</label>
+                <div class="share-row">
+                    <input type="text" id="share-link" readonly>
+                    <button type="button" class="btn btn-primary" id="copy-link">Copy</button>
                 </div>
-                <div class="form-grid-2">
-                    <div class="form-group">
-                        <label for="perf-scripts">No. of Scripts/APIs</label>
-                        <input type="number" id="perf-scripts" min="0" required>
-                    </div>
-                    <div class="form-group">
-                        <label for="perf-testdata">Test Data Size (records)</label>
-                        <input type="number" id="perf-testdata" min="0" required>
-                    </div>
-                </div>
-                <div class="form-grid-2">
-                    <div class="form-group">
-                        <label for="perf-dryrun">Dry Run Status</label>
-                        <select id="perf-dryrun">
-                            <option value="Passed">Passed</option>
-                            <option value="Failed">Failed</option>
-                            <option value="Pending">Pending</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="perf-loadtests">Load Tests Executed</label>
-                        <input type="number" id="perf-loadtests" min="0" required>
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label for="perf-reports">Report URI / Status Summary</label>
-                    <input type="text" id="perf-reports" placeholder="e.g. Completed. All response times within 200ms threshold." required>
-                </div>
-                <div class="form-group">
-                    <label for="perf-recs">Recommendations</label>
-                    <textarea id="perf-recs" rows="3" placeholder="e.g. Add Redis cache for products list endpoint, optimize DB query." required></textarea>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-close="performance-modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Save Activity</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Viewer Modal (For reading Reports and Recs in detail) -->
-    <div class="modal-overlay" id="viewer-modal">
-        <div class="modal-box modal-box-large">
-            <div class="modal-header">
-                <h3 id="viewer-modal-title">Detail View</h3>
-                <button class="modal-close" data-close="viewer-modal">&times;</button>
             </div>
-            <div class="modal-body-content" id="viewer-modal-content">
-                <!-- Dynamically Populated -->
-            </div>
+            <p class="share-warning" id="share-warning"></p>
             <div class="modal-footer">
-                <button type="button" class="btn btn-primary" data-close="viewer-modal">Close</button>
+                <a class="btn btn-secondary" id="open-link" target="_blank" rel="noopener">Open</a>
+                <button type="button" class="btn btn-primary" data-close>Done</button>
             </div>
         </div>
     </div>
 
-    <!-- Core App Logic -->
-    <script src="app.js"></script>
+    <script>
+        const themes = ["lightblue", "dark", "light"];
+        let theme = localStorage.getItem("qa_dashboard_theme") || "lightblue";
+        const applyTheme = () => document.body.className = `${theme}-theme`;
+        applyTheme();
+        document.getElementById("theme-toggle").onclick = () => {
+            theme = themes[(themes.indexOf(theme) + 1) % themes.length];
+            localStorage.setItem("qa_dashboard_theme", theme);
+            applyTheme();
+        };
+
+        const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+        const modal = document.getElementById("project-modal");
+        let data = { projects: [], tables: [] };
+        const closeModals = () => document.querySelectorAll(".modal-overlay").forEach(m => m.classList.remove("active"));
+
+        async function api(method, path, body) {
+            try {
+                const res = await fetch(`/api/${path}`, { method, headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+                const json = await res.json();
+                if (!res.ok) throw new Error(json.error);
+                // Merge: shareUrl and qaShareToken come only with the first load
+                return Object.assign(data, json);
+            } catch (err) {
+                alert(`Database request failed: ${err.message}\n\nCheck that server.py is running and the page is open at http://127.0.0.1:8000`);
+            }
+        }
+
+        function render() {
+            document.querySelectorAll(".user-project").forEach(el => el.remove());
+            const plus = document.getElementById("add-project");
+            data.projects.forEach((p, i) => {
+                const count = data.tables.filter(t => t.projectId === p.id).length;
+                plus.insertAdjacentHTML("beforebegin", `
+                    <div class="project-wrap user-project">
+                        <a class="metric-card project-card" href="/project.html?id=${p.id}">
+                            <div class="card-header">
+                                <div class="icon-wrapper"><i data-lucide="folder"></i></div>
+                                <span class="card-tag">Project ${i + 2}</span>
+                            </div>
+                            <h3>${esc(p.name)}</h3>
+                            <p>${count} table${count === 1 ? "" : "s"}</p>
+                        </a>
+                        <div class="card-buttons">
+                            <button class="btn-icon" data-share="${p.id}" title="Share (view only)" aria-label="Share ${esc(p.name)}"><i data-lucide="share-2"></i></button>
+                            <button class="btn-icon btn-delete" data-delete="${p.id}" title="Delete project" aria-label="Delete project ${esc(p.name)}">
+                                <i data-lucide="trash-2"></i>
+                            </button>
+                        </div>
+                    </div>`);
+            });
+            lucide.createIcons();
+        }
+
+        function openShare(id) {
+            const project = data.projects.find(p => p.id == id);
+            const [name, page, token] = id === "qa" ? ["QA Dashboard", "qa.html", data.qaShareToken] : [project.name, "project.html", project.shareToken];
+            if (!token) return alert("Share links need the newest database tables. Run db/schema.sql again (see README).");
+            const link = `${data.shareUrl}/${page}?share=${token}`;
+            document.getElementById("share-title").innerText = `Share: ${name}`;
+            document.getElementById("share-link").value = link;
+            document.getElementById("open-link").href = link;
+            document.getElementById("copy-link").innerText = "Copy";
+            document.getElementById("share-warning").innerText = data.shareUrl.startsWith("http://127.0.0.1")
+                ? "This link only works on this computer until you set SHARE_URL to your tunnel's address (see README)."
+                : "The link works while server.py and your tunnel are running.";
+            document.getElementById("share-modal").classList.add("active");
+            document.getElementById("share-link").select();
+        }
+
+        document.getElementById("copy-link").onclick = e => {
+            const input = document.getElementById("share-link");
+            navigator.clipboard.writeText(input.value).then(() => e.target.innerText = "Copied!", () => input.select());
+        };
+
+        document.getElementById("project-grid").addEventListener("click", async e => {
+            const share = e.target.closest("[data-share]");
+            if (share) return openShare(share.dataset.share);
+            const del = e.target.closest("[data-delete]");
+            if (!del) return;
+            const name = data.projects.find(p => p.id == del.dataset.delete).name;
+            if (confirm(`Delete project "${name}" with all its tables and rows? This cannot be undone.`)
+                && await api("DELETE", `projects/${del.dataset.delete}`)) render();
+        });
+
+        document.getElementById("add-project").onclick = () => {
+            document.getElementById("project-form").reset();
+            modal.classList.add("active");
+            document.getElementById("project-name").focus();
+        };
+        document.querySelectorAll("[data-close]").forEach(b => b.onclick = closeModals);
+        document.addEventListener("keydown", e => e.key === "Escape" && closeModals());
+
+        document.getElementById("project-form").onsubmit = async e => {
+            e.preventDefault();
+            e.submitter.disabled = true;
+            const name = document.getElementById("project-name").value.trim();
+            const saved = name && await api("POST", "projects", { name });
+            e.submitter.disabled = false;
+            // The newest project has the highest id
+            if (saved) location.href = `/project.html?id=${Math.max(...saved.projects.map(p => p.id))}`;
+        };
+
+        api("GET", "data").then(d => d && render());
+    </script>
 </body>
 </html>

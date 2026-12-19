@@ -1,15 +1,19 @@
-"""QA Dashboard server: serves the page and a small JSON API backed by PostgreSQL.
+"""My Personal Dashboard server: serves the pages and a small JSON API backed by PostgreSQL.
 
-Connection settings (PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE) come from .env or the environment.
+Port 8000 is the full editing app, for this computer only. Port 8001 serves share links, read-only.
+Connection settings (PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE) and SHARE_URL come from .env or the environment.
 """
 import json
 import os
+import threading
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import psycopg
 from psycopg import sql
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
 ROOT = Path(__file__).parent
 # Only these files are served, so .git, db/ and this script stay private
@@ -18,6 +22,9 @@ PAGES = {
     "/index.html": ("index.html", "text/html"),
     "/app.js": ("app.js", "text/javascript"),
     "/styles.css": ("styles.css", "text/css"),
+    "/qa.html": ("qa.html", "text/html"),
+    "/project.html": ("project.html", "text/html"),
+    "/project.js": ("project.js", "text/javascript"),
 }
 # API name -> (table, {JSON key: column})
 TABLES = {
@@ -27,6 +34,11 @@ TABLES = {
         "loadTests": "load_tests", "reports": "reports", "recommendations": "recommendations",
     }),
     "targets": ("targets", {"title": "title", "category": "category", "date": "due_date", "completed": "completed"}),
+    # shortcut: GET /api/data returns every project's data and each page filters it; add per-project reads if there are many
+    "projects": ("projects", {"name": "name", "shareToken": "share_token"}),
+    "tables": ("project_tables", {"projectId": "project_id", "name": "name", "columns": "columns"}),
+    "rows": ("project_rows", {"tableId": "table_id", "data": "data"}),
+    "projectTargets": ("project_targets", {"projectId": "project_id", "title": "title", "date": "due_date", "completed": "completed"}),
 }
 MAX_BODY = 1_000_000
 
@@ -50,6 +62,10 @@ def load_env(path):
 
 
 load_env(ROOT / ".env")
+SHARE_PORT = 8001
+# The public address of a tunnel that points at SHARE_PORT; without one, share links work only on this computer
+SHARE_URL = (os.environ.get("SHARE_URL") or f"http://127.0.0.1:{SHARE_PORT}").rstrip("/")
+SHARE_FILES = {"/qa.html", "/project.html", "/styles.css", "/app.js", "/project.js"}
 
 
 def connect():
@@ -71,6 +87,29 @@ def read_all(conn):
     return result
 
 
+def read_shared(conn, token):
+    """One project's data for a share link, without any share tokens."""
+    try:
+        token = str(uuid.UUID(token))
+    except ValueError:
+        raise ApiError(404, "This share link is not valid.")
+    if conn.execute("SELECT 1 FROM qa_share WHERE token = %s", [token]).fetchone():
+        data = read_all(conn)
+        return {k: data[k] for k in ("manual", "performance", "targets")}
+    project = conn.execute("SELECT id, name FROM projects WHERE share_token = %s", [token]).fetchone()
+    if not project:
+        raise ApiError(404, "This share link is not valid.")
+    data = read_all(conn)  # shortcut: reads every project and filters here; query per project if there are many
+    tables = [t for t in data["tables"] if t["projectId"] == project["id"]]
+    ids = {t["id"] for t in tables}
+    return {
+        "projects": [project],
+        "tables": tables,
+        "rows": [r for r in data["rows"] if r["tableId"] in ids],
+        "projectTargets": [t for t in data["projectTargets"] if t["projectId"] == project["id"]],
+    }
+
+
 def write(conn, method, name, row_id, body):
     table, columns = TABLES[name]
     table = sql.Identifier(table)
@@ -81,7 +120,8 @@ def write(conn, method, name, row_id, body):
         if not keys:
             raise ApiError(400, "No known fields in request")
         names = [sql.Identifier(columns[k]) for k in keys]
-        values = [body[k] for k in keys]
+        # psycopg sends dicts and lists to jsonb columns only when wrapped
+        values = [Jsonb(body[k]) if isinstance(body[k], (dict, list)) else body[k] for k in keys]
         if method == "POST":
             cur = conn.execute(sql.SQL("INSERT INTO {} ({}) VALUES ({})").format(
                 table, sql.SQL(", ").join(names), sql.SQL(", ").join(sql.Placeholder() * len(names))), values)
@@ -122,7 +162,8 @@ class Handler(BaseHTTPRequestHandler):
             if parts != ["data"]:
                 raise ApiError(404, "Not found")
             with connect() as conn:
-                return read_all(conn)
+                qa_share = conn.execute("SELECT token FROM qa_share").fetchone()
+                return {**read_all(conn), "shareUrl": SHARE_URL, "qaShareToken": qa_share and qa_share["token"]}
 
         has_id = len(parts) == 2 and parts[1].isascii() and parts[1].isdigit()
         if parts[0:1] == [] or parts[0] not in TABLES or (len(parts) != 1 if self.command == "POST" else not has_id):
@@ -155,6 +196,26 @@ class Handler(BaseHTTPRequestHandler):
     do_POST = do_PUT = do_DELETE = handle_api
 
 
+class ShareHandler(Handler):
+    """Read-only server for share links: a few pages and GET /api/share/<token>, nothing that changes data.
+
+    A separate port, not a check on the visitor's IP, because a tunnel makes every visitor look like 127.0.0.1.
+    """
+    def api(self):
+        if self.command != "GET":
+            raise ApiError(405, "Shared dashboards are view-only")
+        parts = self.path.split("?")[0].strip("/").split("/")
+        if len(parts) != 3 or parts[1] != "share":
+            raise ApiError(404, "Not found")
+        with connect() as conn:
+            return read_shared(conn, parts[2])
+
+    def do_GET(self):
+        if not self.path.startswith("/api/") and self.path.split("?")[0] not in SHARE_FILES:
+            return self.send(404, b"Not found", "text/plain")
+        super().do_GET()
+
+
 class Server(ThreadingHTTPServer):
     # On Windows, address reuse would let a second server silently share the port
     allow_reuse_address = False
@@ -162,8 +223,10 @@ class Server(ThreadingHTTPServer):
 
 if __name__ == "__main__":
     # shortcut: no login, so it only listens on this computer; add authentication before exposing it
-    with Server(("127.0.0.1", 8000), Handler) as server:
-        print("QA Dashboard: http://127.0.0.1:8000  (Ctrl+C to stop)", flush=True)
+    with Server(("127.0.0.1", 8000), Handler) as server, Server(("127.0.0.1", SHARE_PORT), ShareHandler) as share:
+        threading.Thread(target=share.serve_forever, daemon=True).start()
+        print("My Personal Dashboard: http://127.0.0.1:8000  (Ctrl+C to stop)")
+        print(f"Share links (view only): {SHARE_URL}  - point a tunnel at port {SHARE_PORT} only, never 8000", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
