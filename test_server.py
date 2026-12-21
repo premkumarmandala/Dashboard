@@ -131,7 +131,7 @@ try:
     assert status == 200 and data["tables"][-1]["columns"] == cols
     status, data = call("POST", "/api/projectTargets", {"projectId": pid, "title": "t", "category": "Automation", "date": "2027-01-31", "completed": False})
     assert status == 200 and data["projectTargets"][-1]["date"] == "2027-01-31" and data["projectTargets"][-1]["category"] == "Automation"
-    assert call("POST", "/api/projectTargets", {"projectId": pid, "title": "t", "category": "<b>", "date": "2027-01-31"})[0] == 400
+    assert call("POST", "/api/projectTargets", {"projectId": pid, "title": "t", "category": "x" * 41, "date": "2027-01-31"})[0] == 400
     for bad in ("x", [], [{"name": "a", "type": 'text" onfocus="alert(1)'}], [{"name": " ", "type": "text"}],
                 [{"name": "a", "type": "text"}, {"name": "A", "type": "number"}], [{"name": "a" * 61, "type": "text"}],
                 [{"name": "a", "type": "text", "x": 1}], [{"name": "a", "type": []}], ["a"]):

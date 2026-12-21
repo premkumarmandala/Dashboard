@@ -1,54 +1,34 @@
-// Home page: project cards, new projects, share links and logging out
+// Home page: project cards, new projects, share links and logging out (theme.js holds the shared helpers)
 
-const themes = ["lightblue", "dark", "light"];
-let theme = localStorage.getItem("qa_dashboard_theme") || "lightblue";
-const applyTheme = () => document.body.className = `${theme}-theme`;
-applyTheme();
-document.getElementById("theme-toggle").onclick = () => {
-    theme = themes[(themes.indexOf(theme) + 1) % themes.length];
-    localStorage.setItem("qa_dashboard_theme", theme);
-    applyTheme();
-};
+setupThemeToggle();
 
 const $ = id => document.getElementById(id);
-const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 let data = { projects: [], tables: [] };
 let sharing = null; // the project whose share window is open: "qa" or a project id
-const closeModals = () => document.querySelectorAll(".modal-overlay").forEach(m => m.classList.remove("active"));
 
 async function api(method, path, body) {
-    try {
-        const res = await fetch(`/api/${path}`, { method, headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
-        if (res.status === 401) { // the login ran out, or the server restarted
-            location.href = "/login.html";
-            return;
-        }
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error);
-        return Object.assign(data, json);
-    } catch (err) {
-        alert(`Database request failed: ${err.message}\n\nCheck that server.py is running and the page is open at http://127.0.0.1:8000`);
-    }
+    const json = await apiCall(method, path, body);
+    return json && Object.assign(data, json);
 }
 
 function render() {
     document.querySelectorAll(".user-project").forEach(el => el.remove());
     const plus = $("add-project");
-    data.projects.forEach((p, i) => {
+    data.projects.forEach(p => {
         const count = data.tables.filter(t => t.projectId === p.id).length;
         plus.insertAdjacentHTML("beforebegin", `
             <div class="project-wrap user-project">
                 <a class="metric-card project-card" href="/project.html?id=${p.id}">
                     <div class="card-header">
                         <div class="icon-wrapper"><i data-lucide="folder"></i></div>
-                        <span class="card-tag">Project ${i + 2}</span>
+                        <span class="card-tag">Project</span>
                     </div>
-                    <h3>${esc(p.name)}</h3>
+                    <h3>${escapeHTML(p.name)}</h3>
                     <p>${count} table${count === 1 ? "" : "s"}</p>
                 </a>
                 <div class="card-buttons">
-                    <button class="btn-icon" data-share="${p.id}" title="Share (view only)" aria-label="Share ${esc(p.name)}"><i data-lucide="share-2"></i></button>
-                    <button class="btn-icon btn-delete" data-delete="${p.id}" title="Delete project" aria-label="Delete project ${esc(p.name)}">
+                    <button class="btn-icon" data-share="${p.id}" title="Share (view only)" aria-label="Share ${escapeHTML(p.name)}"><i data-lucide="share-2"></i></button>
+                    <button class="btn-icon btn-delete" data-delete="${p.id}" title="Delete project" aria-label="Delete project ${escapeHTML(p.name)}">
                         <i data-lucide="trash-2"></i>
                     </button>
                 </div>
@@ -65,7 +45,7 @@ function shareInfo(id) {
 
 function renderShare() {
     const info = shareInfo(sharing);
-    if (!info) return closeModals();
+    if (!info) return closeModal("share-modal");
     const link = `${data.shareUrl}/${info.page}?share=${info.token}`;
     $("share-title").innerText = `Share: ${info.name}`;
     $("share-link").value = link;
@@ -77,14 +57,14 @@ function renderShare() {
         ? `This link stopped working after ${info.expires}. Change or clear the date to turn it back on.`
         : data.shareUrl.startsWith("http://127.0.0.1")
             ? "This link only works on this computer until you set SHARE_URL to your tunnel's address (see README)."
-            : "The link works while server.py and your tunnel are running.";
+            : "The link works while this dashboard is online.";
 }
 
 function openShare(id) {
     sharing = id;
-    if (!shareInfo(id)?.token) return alert("Share links need the newest database tables. Run db/schema.sql again (see README).");
+    if (!shareInfo(id)?.token) return notify("Share links need the newest database tables. Run db/schema.sql again (see README).");
     renderShare();
-    $("share-modal").classList.add("active");
+    openModal("share-modal");
     $("share-link").select();
 }
 
@@ -98,7 +78,7 @@ $("share-expires").onchange = async e => {
 };
 
 $("reset-link").onclick = async () => {
-    if (confirm("Make a new link? The current link stops working for everyone who has it.")
+    if (await ask("Make a new link? The current link stops working for everyone who has it.", "Make new link")
         && await api("POST", "share-link", { project: sharing, reset: true })) renderShare();
 };
 
@@ -108,17 +88,14 @@ $("project-grid").addEventListener("click", async e => {
     const del = e.target.closest("[data-delete]");
     if (!del) return;
     const name = data.projects.find(p => p.id == del.dataset.delete).name;
-    if (confirm(`Delete project "${name}" with all its tables and rows? This cannot be undone.`)
+    if (await ask(`Delete project "${name}" with all its tables and rows? This cannot be undone.`, "Delete")
         && await api("DELETE", `projects/${del.dataset.delete}`)) render();
 });
 
 $("add-project").onclick = () => {
     $("project-form").reset();
-    $("project-modal").classList.add("active");
-    $("project-name").focus();
+    openModal("project-modal");
 };
-document.querySelectorAll("[data-close]").forEach(b => b.onclick = closeModals);
-document.addEventListener("keydown", e => e.key === "Escape" && closeModals());
 
 $("project-form").onsubmit = async e => {
     e.preventDefault();

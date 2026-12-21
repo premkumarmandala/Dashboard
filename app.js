@@ -8,31 +8,14 @@ const shareToken = new URLSearchParams(location.search).get("share");
 let state = {
     manual: [],
     performance: [],
-    targets: [],
-    theme: localStorage.getItem("qa_dashboard_theme") || "lightblue"
+    targets: []
 };
 
 // Every API call answers with the full, current data set from the database
 async function sync(method, path, body) {
-    try {
-        const res = await fetch(`/api/${path}`, {
-            method,
-            headers: { "Content-Type": "application/json" },
-            body: body && JSON.stringify(body)
-        });
-        if (res.status === 401) { // the login ran out, or the server restarted
-            location.href = `/login.html?next=${encodeURIComponent(location.pathname + location.search)}`;
-            return false;
-        }
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error);
-        Object.assign(state, data);
-    } catch (err) {
-        alert(shareToken
-            ? `Could not load this dashboard: ${err.message}\n\nThe link may be wrong, or the owner's dashboard is offline.`
-            : `Database request failed: ${err.message}\n\nCheck that server.py is running and the page is open at http://127.0.0.1:8000`);
-        return false;
-    }
+    const data = await apiCall(method, path, body);
+    if (!data) return false;
+    Object.assign(state, data);
     renderAll();
     return true;
 }
@@ -63,9 +46,6 @@ document.addEventListener("DOMContentLoaded", () => {
     updateHeaderDate();
     setInterval(updateHeaderDate, 60000); // update every minute
 
-    // 3. Initialize Theme
-    applyTheme();
-
     // 4. Load data from the database and render all panels
     if (shareToken) document.body.classList.add("read-only");
     sync("GET", shareToken ? `share/${encodeURIComponent(shareToken)}` : "data");
@@ -73,7 +53,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // 5. Setup Listeners
     setupTabNavigation();
     setupSubTabNavigation();
-    setupThemeToggle();
+    setupThemeToggle(renderCharts);
     setupSearch();
     setupModals();
     setupForms();
@@ -88,23 +68,6 @@ function updateHeaderDate() {
         const options = { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' };
         dateSpan.innerText = new Date().toLocaleDateString('en-US', options);
     }
-}
-
-// Apply Dark/Light/LightBlue theme variables
-function applyTheme() {
-    const body = document.body;
-    body.classList.remove("dark-theme", "light-theme", "lightblue-theme");
-    
-    if (state.theme === "light") {
-        body.classList.add("light-theme");
-    } else if (state.theme === "dark") {
-        body.classList.add("dark-theme");
-    } else {
-        body.classList.add("lightblue-theme");
-    }
-    
-    // Update charts to match theme grid lines if rendered
-    updateChartColors();
 }
 
 function setupSidebarToggle() {
@@ -128,55 +91,13 @@ function setupSidebarToggle() {
     }
 }
 
-function setupThemeToggle() {
-    const toggleBtn = document.getElementById("theme-toggle");
-    if (toggleBtn) {
-        toggleBtn.addEventListener("click", () => {
-            if (state.theme === "lightblue") state.theme = "dark";
-            else if (state.theme === "dark") state.theme = "light";
-            else state.theme = "lightblue";
-            
-            localStorage.setItem("qa_dashboard_theme", state.theme);
-            applyTheme();
-        });
-    }
-}
-
 // ==========================================
 // NAVIGATION AND SEARCH
 // ==========================================
 
 function setupTabNavigation() {
-    const navItems = document.querySelectorAll(".sidebar-menu li");
-    const panels = document.querySelectorAll(".tab-panel");
-
-    navItems.forEach(item => {
-        item.addEventListener("click", (e) => {
-            e.preventDefault();
-            const tabId = item.getAttribute("data-tab");
-
-            // Update Nav active classes
-            navItems.forEach(n => n.classList.remove("active"));
-            item.classList.add("active");
-
-            // Show appropriate panel
-            panels.forEach(panel => {
-                panel.classList.remove("active");
-                if (panel.id === `tab-${tabId}`) {
-                    panel.classList.add("active");
-                }
-            });
-
-            // If switching to overview, re-render charts for size responsiveness
-            if (tabId === "overview") {
-                renderCharts();
-            }
-
-            // Close sidebar on mobile after clicking item
-            const sidebar = document.getElementById("sidebar");
-            if (sidebar) sidebar.classList.remove("active");
-        });
-    });
+    // Charts drawn while hidden have no size, so redraw when the overview shows
+    const showTab = setupTabs(tab => tab === "overview" && renderCharts());
 
     // Overview Metric Tiles Quick Jumps
     const gotoLinks = document.querySelectorAll("[data-goto]");
@@ -184,18 +105,12 @@ function setupTabNavigation() {
         link.addEventListener("click", () => {
             const dest = link.getAttribute("data-goto");
             
-            // Trigger matching menu click
-            let targetNav;
             if (dest === "manual" || dest === "performance") {
-                targetNav = document.querySelector('[data-tab="activities"]');
-                // Switch subtab
-                const subtabBtn = document.querySelector(`[data-subtab="${dest}"]`);
-                if (subtabBtn) subtabBtn.click();
+                document.querySelector(`[data-subtab="${dest}"]`).click();
+                showTab("activities");
             } else {
-                targetNav = document.querySelector(`[data-tab="${dest}"]`);
+                showTab(dest);
             }
-
-            if (targetNav) targetNav.click();
         });
     });
 }
@@ -228,13 +143,7 @@ function setupSubTabNavigation() {
 }
 
 function setupSearch() {
-    document.getElementById("global-search").addEventListener("input", () => {
-        // The overview has nothing to filter, so show the tables the search acts on
-        if (document.getElementById("tab-overview").classList.contains("active")) {
-            document.querySelector('[data-tab="activities"]').click();
-        }
-        applySearch();
-    });
+    document.getElementById("global-search").addEventListener("input", applySearch);
 }
 
 // Also runs after every redraw, so saving a record doesn't drop the filter
@@ -345,10 +254,10 @@ function renderManualTable() {
             <td>${item.regression}</td>
             <td class="actions-col">
                 <div class="action-btns">
-                    <button class="btn-icon btn-edit" data-action="editManual" data-arg="${index}" title="Edit release details">
+                    <button class="btn-icon btn-edit" data-action="editManual" data-arg="${index}" title="Edit release details" aria-label="Edit ${escapeHTML(item.release)}">
                         <i data-lucide="edit-3"></i>
                     </button>
-                    <button class="btn-icon btn-delete" data-action="deleteManual" data-arg="${index}" title="Delete release record">
+                    <button class="btn-icon btn-delete" data-action="deleteManual" data-arg="${index}" title="Delete release record" aria-label="Delete ${escapeHTML(item.release)}">
                         <i data-lucide="trash-2"></i>
                     </button>
                 </div>
@@ -383,21 +292,21 @@ function renderPerformanceTable() {
             <td><span class="badge ${dryBadgeClass}">${item.dryRun}</span></td>
             <td><span class="badge badge-info">${item.loadTests} Runs</span></td>
             <td>
-                <span class="view-btn" data-action="viewReports" data-arg="${index}">
+                <button type="button" class="view-btn" data-action="viewReports" data-arg="${index}" aria-label="View report for ${escapeHTML(item.project)}">
                     <i data-lucide="file-text"></i> View Report
-                </span>
+                </button>
             </td>
             <td>
-                <span class="view-btn" data-action="viewRecommendations" data-arg="${index}">
+                <button type="button" class="view-btn" data-action="viewRecommendations" data-arg="${index}" aria-label="Recommendations for ${escapeHTML(item.project)}">
                     <i data-lucide="lightbulb"></i> Recommendations
-                </span>
+                </button>
             </td>
             <td class="actions-col">
                 <div class="action-btns">
-                    <button class="btn-icon btn-edit" data-action="editPerformance" data-arg="${index}" title="Edit project details">
+                    <button class="btn-icon btn-edit" data-action="editPerformance" data-arg="${index}" title="Edit project details" aria-label="Edit ${escapeHTML(item.project)}">
                         <i data-lucide="edit-3"></i>
                     </button>
-                    <button class="btn-icon btn-delete" data-action="deletePerformance" data-arg="${index}" title="Delete project record">
+                    <button class="btn-icon btn-delete" data-action="deletePerformance" data-arg="${index}" title="Delete project record" aria-label="Delete ${escapeHTML(item.project)}">
                         <i data-lucide="trash-2"></i>
                     </button>
                 </div>
@@ -459,7 +368,7 @@ function renderTargets() {
         card.innerHTML = `
             <div class="target-card-top">
                 <label class="checkbox-container">
-                    <input type="checkbox" ${target.completed ? 'checked' : ''} ${shareToken ? 'disabled' : ''} data-toggle-target="${target.id}">
+                    <input type="checkbox" ${target.completed ? 'checked' : ''} ${shareToken ? 'disabled' : ''} data-toggle-target="${target.id}" aria-label="Done: ${escapeHTML(target.title)}">
                     <span class="checkmark"></span>
                 </label>
                 <span class="target-title-text">${escapeHTML(target.title)}</span>
@@ -470,9 +379,9 @@ function renderTargets() {
                     <i data-lucide="clock"></i>
                     <span>${formatDate(target.date)}</span>
                 </span>
-                <span class="target-delete-btn" data-action="deleteTarget" data-arg="${target.id}" title="Delete target">
+                <button type="button" class="target-delete-btn" data-action="deleteTarget" data-arg="${target.id}" title="Delete target" aria-label="Delete target ${escapeHTML(target.title)}">
                     <i data-lucide="trash-2"></i>
-                </span>
+                </button>
             </div>
         `;
         targetsList.appendChild(card);
@@ -487,123 +396,38 @@ function renderTargets() {
 // ==========================================
 
 function renderCharts() {
-    // Colors come from the active theme's CSS variables, so charts follow theme switches
-    const css = getComputedStyle(document.body);
-    const v = name => css.getPropertyValue(name).trim();
-    const text = v('--text-muted');
-    const grid = v('--chart-grid');
-
-    const draw = (id, labels, datasets, opts = {}) => {
-        const canvas = document.getElementById(id);
-        if (!canvas) return;
-        if (chartInstances[id]) chartInstances[id].destroy();
-        chartInstances[id] = new Chart(canvas, {
-            type: 'bar',
-            data: {
-                labels,
-                datasets: datasets.map(d => ({ borderRadius: 4, maxBarThickness: 32, categoryPercentage: 0.7, barPercentage: 0.9, ...d }))
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                interaction: { mode: 'index', intersect: false },
-                plugins: {
-                    legend: {
-                        display: datasets.length > 1,
-                        position: 'top',
-                        align: 'start',
-                        labels: { color: text, usePointStyle: true, pointStyle: 'rectRounded', padding: 16, font: { family: 'Inter', size: 12 } }
-                    },
-                    tooltip: { callbacks: opts.tooltip || {} }
-                },
-                scales: {
-                    x: { grid: { display: false }, border: { color: grid }, ticks: { color: text, font: { family: 'Inter' } } },
-                    y: {
-                        beginAtZero: true,
-                        grid: { color: grid },
-                        border: { display: false },
-                        title: { display: true, text: opts.yTitle, color: text, font: { family: 'Inter', size: 12 } },
-                        ticks: { color: text, font: { family: 'Inter' }, precision: 0 }
-                    }
-                }
-            }
-        });
+    const { v, series } = chartColors();
+    const draw = (id, make) => {
+        chartInstances[id]?.destroy();
+        chartInstances[id] = make(document.getElementById(id));
     };
 
-    // Part-to-whole pie; past 6 slices the tail folds into "Other" so hues never repeat
-    const drawPie = (id, labels, data, unit) => {
-        const canvas = document.getElementById(id);
-        if (!canvas) return;
-        if (chartInstances[id]) chartInstances[id].destroy();
-        if (labels.length > 6) {
-            data = [...data.slice(0, 5), data.slice(5).reduce((a, b) => a + b, 0)];
-            labels = [...labels.slice(0, 5), 'Other'];
-        }
-        const total = data.reduce((a, b) => a + b, 0);
-        const pct = n => (total ? Math.round(n / total * 100) : 0);
-        chartInstances[id] = new Chart(canvas, {
-            type: 'pie',
-            data: {
-                labels,
-                datasets: [{
-                    data,
-                    backgroundColor: labels.map((_, i) => v(`--series-${i + 1}`)),
-                    borderColor: v('--bg-secondary'),
-                    borderWidth: 2
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: 'bottom',
-                        labels: {
-                            color: text,
-                            usePointStyle: true,
-                            pointStyle: 'rectRounded',
-                            padding: 12,
-                            font: { family: 'Inter', size: 12 },
-                            // Print each slice's value and share so identity never rests on color alone
-                            generateLabels: chart => Chart.overrides.doughnut.plugins.legend.labels.generateLabels(chart)
-                                .map(l => ({ ...l, text: `${l.text}: ${data[l.index]} (${pct(data[l.index])}%)` }))
-                        }
-                    },
-                    tooltip: { callbacks: { label: c => ` ${c.raw} ${unit} (${pct(c.raw)}%)` } }
-                }
-            }
-        });
-    };
-
-    // Manual testing
-    const releases = state.manual.map(m => m.release.replace(/\s*Release$/i, ''));
-    draw('manualExecChart', releases, [
-        { label: 'Test Cases', data: state.manual.map(m => m.cases), backgroundColor: v('--series-1') },
-        { label: 'SIT Env', data: state.manual.map(m => m.sit !== undefined ? m.sit : m.cases), backgroundColor: v('--series-2') },
-        { label: 'BAT Env', data: state.manual.map(m => m.bat !== undefined ? m.bat : (m.pat !== undefined ? m.pat : m.cases)), backgroundColor: v('--series-3') }
+    // Manual testing. "11.5 Release" and "Release 4: Payments" become "11.5" and "4: Payments" on the axis
+    const releases = state.manual.map(m => m.release.replace(/^\s*Release\s+|\s+Release\s*$/gi, ''));
+    draw('manualExecChart', c => barChart(c, releases, [
+        { label: 'Test Cases', data: state.manual.map(m => m.cases), backgroundColor: series(0) },
+        { label: 'SIT Env', data: state.manual.map(m => m.sit !== undefined ? m.sit : m.cases), backgroundColor: series(1) },
+        { label: 'BAT Env', data: state.manual.map(m => m.bat !== undefined ? m.bat : (m.pat !== undefined ? m.pat : m.cases)), backgroundColor: series(2) }
     ], {
         yTitle: 'Tests',
+        integers: true,
         tooltip: { footer: items => items.length ? `Regression: ${state.manual[items[0].dataIndex].regression}` : '' }
-    });
-    draw('manualBugsChart', releases, [
+    }));
+    draw('manualBugsChart', c => barChart(c, releases, [
         { label: 'Bugs', data: state.manual.map(m => m.bugs), backgroundColor: v('--series-bugs') }
-    ], { yTitle: 'Bugs' });
-    drawPie('manualBugsPie', releases, state.manual.map(m => m.bugs), 'bugs');
+    ], { yTitle: 'Bugs', integers: true }));
+    draw('manualBugsPie', c => pieChart(c, releases, state.manual.map(m => m.bugs), 'bugs'));
 
     // Performance testing
     const projects = state.performance.map(p => p.project);
-    draw('perfWorkChart', projects, [
-        { label: 'Scripts / APIs', data: state.performance.map(p => p.scripts), backgroundColor: v('--series-1') },
-        { label: 'Load Tests Run', data: state.performance.map(p => p.loadTests), backgroundColor: v('--series-2') }
-    ], { yTitle: 'Count' });
-    draw('perfDataChart', projects, [
-        { label: 'Test Data Records', data: state.performance.map(p => p.testData), backgroundColor: v('--series-3') }
-    ], { yTitle: 'Records' });
-    drawPie('perfLoadPie', projects, state.performance.map(p => p.loadTests), 'load tests');
-}
-
-function updateChartColors() {
-    if (Object.keys(chartInstances).length) renderCharts();
+    draw('perfWorkChart', c => barChart(c, projects, [
+        { label: 'Scripts / APIs', data: state.performance.map(p => p.scripts), backgroundColor: series(0) },
+        { label: 'Load Tests Run', data: state.performance.map(p => p.loadTests), backgroundColor: series(1) }
+    ], { yTitle: 'Count', integers: true }));
+    draw('perfDataChart', c => barChart(c, projects, [
+        { label: 'Test Data Records', data: state.performance.map(p => p.testData), backgroundColor: series(2) }
+    ], { yTitle: 'Records', integers: true }));
+    draw('perfLoadPie', c => pieChart(c, projects, state.performance.map(p => p.loadTests), 'load tests'));
 }
 
 // ==========================================
@@ -625,36 +449,9 @@ function setupModals() {
             }
         });
     }
-
-    // Connect close triggers
-    const closeBtns = document.querySelectorAll("[data-close]");
-    closeBtns.forEach(btn => {
-        btn.addEventListener("click", () => {
-            const targetModal = document.getElementById(btn.getAttribute("data-close"));
-            if (targetModal) targetModal.classList.remove("active");
-        });
-    });
-
-    // Close modal clicking outside the container box
-    const overlays = document.querySelectorAll(".modal-overlay");
-    overlays.forEach(overlay => {
-        overlay.addEventListener("click", (e) => {
-            if (e.target === overlay) {
-                overlay.classList.remove("active");
-            }
-        });
-    });
-
-    // Close modal on escape
-    document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") {
-            overlays.forEach(o => o.classList.remove("active"));
-        }
-    });
 }
 
 function openManualModal(editIndex = null) {
-    const modal = document.getElementById("manual-modal");
     const title = document.getElementById("manual-modal-title");
     const form = document.getElementById("manual-form");
     
@@ -678,11 +475,10 @@ function openManualModal(editIndex = null) {
         title.innerText = "Add Manual Testing Activity";
     }
 
-    modal.classList.add("active");
+    openModal("manual-modal");
 }
 
 function openPerformanceModal(editIndex = null) {
-    const modal = document.getElementById("performance-modal");
     const title = document.getElementById("performance-modal-title");
     const form = document.getElementById("performance-form");
 
@@ -706,7 +502,7 @@ function openPerformanceModal(editIndex = null) {
         title.innerText = "Add Performance Testing Activity";
     }
 
-    modal.classList.add("active");
+    openModal("performance-modal");
 }
 
 function setupForms() {
@@ -728,7 +524,7 @@ function setupForms() {
             };
 
             if (await submitRecord(e, "manual", editId, record)) {
-                document.getElementById("manual-modal").classList.remove("active");
+                closeModal("manual-modal");
             }
         });
     }
@@ -751,7 +547,7 @@ function setupForms() {
             };
 
             if (await submitRecord(e, "performance", editId, record)) {
-                document.getElementById("performance-modal").classList.remove("active");
+                closeModal("performance-modal");
             }
         });
     }
@@ -788,8 +584,8 @@ window.editManual = function(index) {
     openManualModal(index);
 };
 
-window.deleteManual = function(index) {
-    if (confirm("Are you sure you want to delete this manual testing activity?")) {
+window.deleteManual = async function(index) {
+    if (await ask(`Delete the manual testing activity "${state.manual[index].release}"?`, "Delete")) {
         sync("DELETE", `manual/${state.manual[index].id}`);
     }
 };
@@ -798,8 +594,8 @@ window.editPerformance = function(index) {
     openPerformanceModal(index);
 };
 
-window.deletePerformance = function(index) {
-    if (confirm("Are you sure you want to delete this performance testing activity?")) {
+window.deletePerformance = async function(index) {
+    if (await ask(`Delete the performance testing activity "${state.performance[index].project}"?`, "Delete")) {
         sync("DELETE", `performance/${state.performance[index].id}`);
     }
 };
@@ -854,7 +650,7 @@ window.viewRecommendations = function(index) {
 function openViewerModal(title, bodyHTML) {
     document.getElementById("viewer-modal-title").innerText = title;
     document.getElementById("viewer-modal-content").innerHTML = bodyHTML;
-    document.getElementById("viewer-modal").classList.add("active");
+    openModal("viewer-modal");
 }
 
 window.toggleTarget = async function(id) {
@@ -863,29 +659,8 @@ window.toggleTarget = async function(id) {
     if (!await sync("PUT", `targets/${id}`, { completed: !target.completed })) renderTargets();
 };
 
-window.deleteTarget = function(id) {
-    if (confirm("Are you sure you want to delete this target?")) {
+window.deleteTarget = async function(id) {
+    if (await ask("Delete this target?", "Delete")) {
         sync("DELETE", `targets/${id}`);
     }
 };
-
-// ==========================================
-// UTILITY FUNCTIONS
-// ==========================================
-
-function escapeHTML(str) {
-    return str
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#039;");
-}
-
-function formatDate(dateStr) {
-    if (!dateStr) return "N/A";
-    const date = new Date(`${dateStr}T00:00`); // local midnight; a bare "YYYY-MM-DD" is read as UTC and shows a day early west of UTC
-    if (isNaN(date.getTime())) return dateStr;
-    const options = { month: 'short', day: 'numeric', year: 'numeric' };
-    return date.toLocaleDateString('en-US', options);
-}

@@ -100,12 +100,14 @@
                                 <div class="form-grid">
                                     <div class="form-group">
                                         <label for="target-category">Category</label>
-                                        <select id="target-category">
-                                            <option value="Manual">Manual Testing</option>
-                                            <option value="Performance">Performance Testing</option>
-                                            <option value="Automation">Automation Testing</option>
-                                            <option value="Infrastructure">Infrastructure</option>
-                                        </select>
+                                        <input type="text" id="target-category" list="category-options" maxlength="40" placeholder="e.g. Planning (optional)">
+                                        <datalist id="category-options">
+                                            <option value="Planning"></option>
+                                            <option value="Research"></option>
+                                            <option value="Finance"></option>
+                                            <option value="Personal"></option>
+                                            <option value="Work"></option>
+                                        </datalist>
                                     </div>
                                     <div class="form-group">
                                         <label for="target-date">Due Date</label>

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="A premium interactive QA Testing Dashboard for Manual and Performance Testing tracking.">
+    <meta name="description" content="Track manual and performance testing: releases, load tests and future targets.">
     <title>QA Testing Dashboard</title>
     <!-- Chart.js -->
     <script src="/vendor/chart.umd.min.js"></script>
@@ -76,7 +76,7 @@
                 <div class="header-right">
                     <div class="header-date" id="header-date">
                         <i data-lucide="calendar"></i>
-                        <span id="current-date-span">Loading date...</span>
+                        <span id="current-date-span"></span>
                     </div>
                 </div>
             </header>
@@ -96,7 +96,7 @@
                     <!-- Highlight Cards/Tiles Grid -->
                     <div class="overview-grid">
                         <!-- Manual Testing Card -->
-                        <div class="metric-card manual-card clickable" data-goto="manual">
+                        <div class="metric-card manual-card clickable" data-goto="manual" tabindex="0" role="button" aria-label="Open Manual Testing activities">
                             <div class="card-header">
                                 <div class="icon-wrapper">
                                     <i data-lucide="terminal"></i>
@@ -127,7 +127,7 @@
                         </div>
 
                         <!-- Performance Testing Card -->
-                        <div class="metric-card performance-card clickable" data-goto="performance">
+                        <div class="metric-card performance-card clickable" data-goto="performance" tabindex="0" role="button" aria-label="Open Performance Testing activities">
                             <div class="card-header">
                                 <div class="icon-wrapper">
                                     <i data-lucide="zap"></i>
@@ -158,7 +158,7 @@
                         </div>
 
                         <!-- Future Targets Progress Card -->
-                        <div class="metric-card target-card clickable" data-goto="targets">
+                        <div class="metric-card target-card clickable" data-goto="targets" tabindex="0" role="button" aria-label="Open Future Targets">
                             <div class="card-header">
                                 <div class="icon-wrapper">
                                     <i data-lucide="compass"></i>
@@ -396,7 +396,7 @@
         <div class="modal-box">
             <div class="modal-header">
                 <h3 id="manual-modal-title">Add Manual Testing Activity</h3>
-                <button class="modal-close" data-close="manual-modal">&times;</button>
+                <button class="modal-close" data-close="manual-modal" aria-label="Close">&times;</button>
             </div>
             <form id="manual-form">
                 <input type="hidden" id="manual-edit-id" value="">
@@ -447,7 +447,7 @@
         <div class="modal-box">
             <div class="modal-header">
                 <h3 id="performance-modal-title">Add Performance Testing Activity</h3>
-                <button class="modal-close" data-close="performance-modal">&times;</button>
+                <button class="modal-close" data-close="performance-modal" aria-label="Close">&times;</button>
             </div>
             <form id="performance-form">
                 <input type="hidden" id="performance-edit-id" value="">
@@ -500,7 +500,7 @@
         <div class="modal-box modal-box-large">
             <div class="modal-header">
                 <h3 id="viewer-modal-title">Detail View</h3>
-                <button class="modal-close" data-close="viewer-modal">&times;</button>
+                <button class="modal-close" data-close="viewer-modal" aria-label="Close">&times;</button>
             </div>
             <div class="modal-body-content" id="viewer-modal-content">
                 <!-- Dynamically Populated -->

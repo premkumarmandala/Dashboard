@@ -68,3 +68,7 @@ ALTER TABLE qa_share ADD COLUMN IF NOT EXISTS expires date;
 -- A project target's category, as on the QA page; empty for targets made before categories existed
 ALTER TABLE project_targets ADD COLUMN IF NOT EXISTS category text
     CHECK (category IN ('Manual', 'Performance', 'Automation', 'Infrastructure'));
+-- User projects aren't about testing, so their target category is free text (the line above adds the check on a new database)
+ALTER TABLE project_targets DROP CONSTRAINT IF EXISTS project_targets_category_check;
+ALTER TABLE project_targets DROP CONSTRAINT IF EXISTS project_targets_category_length;
+ALTER TABLE project_targets ADD CONSTRAINT project_targets_category_length CHECK (length(category) <= 40);

@@ -10,8 +10,8 @@ document.getElementById("login-form").onsubmit = async e => {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ password: document.getElementById("password").value })
         });
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error);
+        const json = await res.json().catch(() => ({})); // a proxy's error page is not JSON
+        if (!res.ok) throw new Error(json.error || `The server answered with error ${res.status}. Try again in a minute.`);
         const next = new URLSearchParams(location.search).get("next") || "/";
         // Only a path on this site, so a crafted link can't send you to another website after logging in
         location.href = /^\/(?![\/\\])/.test(next) ? next : "/";

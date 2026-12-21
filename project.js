@@ -4,7 +4,6 @@
 const shareToken = new URLSearchParams(location.search).get("share");
 let projectId = Number(new URLSearchParams(location.search).get("id"));
 let data = { projects: [], tables: [], rows: [], projectTargets: [] };
-let theme = localStorage.getItem("qa_dashboard_theme") || "lightblue";
 let charts = {};
 let targetFilter = "all";
 let rowTarget = null; // { tableId, rowId } while the row modal is open
@@ -15,30 +14,14 @@ const tables = () => data.tables.filter(t => t.projectId === projectId);
 const rowsOf = tableId => data.rows.filter(r => r.tableId === tableId);
 const TYPES = { text: "Text", number: "Number", date: "Date" };
 const known = type => Object.hasOwn(TYPES, type) ? type : "text";
-// Same categories and badge colors as the QA page's targets
+// The QA page's categories keep their badge colors; any other category is blue
 const CATEGORY_BADGES = { Manual: "badge-danger", Performance: "badge-success", Automation: "badge-info", Infrastructure: "badge-warning" };
 
 // Every API call answers with the full data set, as on the QA page
 async function sync(method, path, body) {
-    try {
-        const res = await fetch(`/api/${path}`, {
-            method,
-            headers: { "Content-Type": "application/json" },
-            body: body && JSON.stringify(body)
-        });
-        if (res.status === 401) { // the login ran out, or the server restarted
-            location.href = `/login.html?next=${encodeURIComponent(location.pathname + location.search)}`;
-            return false;
-        }
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error);
-        Object.assign(data, json);
-    } catch (err) {
-        alert(shareToken
-            ? `Could not load this dashboard: ${err.message}\n\nThe link may be wrong, or the owner's dashboard is offline.`
-            : `Database request failed: ${err.message}\n\nCheck that server.py is running and the page is open at http://127.0.0.1:8000`);
-        return false;
-    }
+    const json = await apiCall(method, path, body);
+    if (!json) return false;
+    Object.assign(data, json);
     renderAll();
     return true;
 }
@@ -49,66 +32,33 @@ async function submit(e, method, path, body) {
     e.submitter.disabled = true;
     const saved = await sync(method, path, body);
     e.submitter.disabled = false;
-    if (saved) e.target.closest(".modal-overlay")?.classList.remove("active");
+    if (saved) closeModal(e.target.closest(".modal-overlay"));
     return saved;
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
     $("current-date-span").innerText = new Date().toLocaleDateString("en-US", { weekday: "short", year: "numeric", month: "short", day: "numeric" });
-    applyTheme();
+    if (shareToken) document.body.classList.add("read-only");
+    setupThemeToggle(renderCharts);
     setupNavigation();
-    setupModals();
     setupForms();
     await sync("GET", shareToken ? `share/${encodeURIComponent(shareToken)}` : "data");
 });
 
-function applyTheme() {
-    document.body.className = `${theme}-theme${shareToken ? " read-only" : ""}`;
-    renderCharts();
-}
-
 function setupNavigation() {
-    const items = document.querySelectorAll(".sidebar-menu li");
-    items.forEach(item => item.addEventListener("click", e => {
-        e.preventDefault();
-        items.forEach(n => n.classList.toggle("active", n === item));
-        document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id === `tab-${item.dataset.tab}`));
-        // Charts drawn while hidden have no size, so redraw when the overview shows
-        if (item.dataset.tab === "overview") renderCharts();
-        $("sidebar").classList.remove("active");
-    }));
+    // Charts drawn while hidden have no size, so redraw when the overview shows
+    setupTabs(tab => tab === "overview" && renderCharts());
     $("mobile-toggle").onclick = () => $("sidebar").classList.toggle("active");
     // On small screens the open sidebar covers the menu button, so a tap outside closes it
     document.addEventListener("click", e => {
         if (!$("sidebar").contains(e.target) && !$("mobile-toggle").contains(e.target)) $("sidebar").classList.remove("active");
     });
-    $("theme-toggle").onclick = () => {
-        const themes = ["lightblue", "dark", "light"];
-        theme = themes[(themes.indexOf(theme) + 1) % themes.length];
-        localStorage.setItem("qa_dashboard_theme", theme);
-        applyTheme();
-    };
     document.querySelectorAll(".filter-chip").forEach(chip => chip.onclick = () => {
         document.querySelectorAll(".filter-chip").forEach(c => c.classList.toggle("active", c === chip));
         targetFilter = chip.dataset.filter;
         renderTargets();
     });
-    $("global-search").addEventListener("input", () => {
-        // The overview has nothing to filter, so show the tables the search acts on
-        if ($("tab-overview")?.classList.contains("active")) document.querySelector('[data-tab="tables"]').click();
-        applySearch();
-    });
-}
-
-function setupModals() {
-    document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => $(b.dataset.close).classList.remove("active"));
-    document.querySelectorAll(".modal-overlay").forEach(o => o.addEventListener("click", e => e.target === o && o.classList.remove("active")));
-    document.addEventListener("keydown", e => e.key === "Escape" && document.querySelectorAll(".modal-overlay").forEach(o => o.classList.remove("active")));
-}
-
-function openModal(id) {
-    $(id).classList.add("active");
-    $(id).querySelector("input")?.focus();
+    $("global-search").addEventListener("input", applySearch);
 }
 
 // ==========================================
@@ -148,7 +98,7 @@ function setupForms() {
     $("table-form").onsubmit = e => {
         const columns = [...$("attr-list").children].map(r => ({ name: r.querySelector("input").value.trim(), type: r.querySelector("select").value }));
         const error = checkNames(columns.map(c => c.name));
-        if (error) { e.preventDefault(); return alert(error); }
+        if (error) { e.preventDefault(); return notify(error); }
         submit(e, "POST", "tables", { projectId, name: $("table-name").value.trim(), columns });
     };
 
@@ -156,7 +106,7 @@ function setupForms() {
         const table = data.tables.find(t => t.id === columnTableId);
         const columns = [...table.columns, { name: $("column-name").value.trim(), type: $("column-type").value }];
         const error = checkNames(columns.map(c => c.name));
-        if (error) { e.preventDefault(); return alert(error); }
+        if (error) { e.preventDefault(); return notify(error); }
         submit(e, "PUT", `tables/${table.id}`, { columns });
     };
 
@@ -173,7 +123,7 @@ function setupForms() {
     };
 
     $("new-target-form").onsubmit = async e => {
-        if (await submit(e, "POST", "projectTargets", { projectId, title: $("target-title").value.trim(), category: $("target-category").value, date: $("target-date").value, completed: false })) {
+        if (await submit(e, "POST", "projectTargets", { projectId, title: $("target-title").value.trim(), category: $("target-category").value.trim() || null, date: $("target-date").value, completed: false })) {
             e.target.reset();
         }
     };
@@ -186,10 +136,10 @@ function setupForms() {
         const actions = {
             addRow: () => openRowModal(id),
             editRow: () => openRowModal(data.rows.find(r => r.id === id).tableId, id),
-            deleteRow: () => confirm("Delete this row?") && sync("DELETE", `rows/${id}`),
+            deleteRow: async () => await ask("Delete this row?", "Delete") && sync("DELETE", `rows/${id}`),
             addColumn: () => { columnTableId = id; $("column-form").reset(); openModal("column-modal"); },
-            deleteTable: () => confirm(`Delete table "${data.tables.find(t => t.id === id).name}" and all its rows?`) && sync("DELETE", `tables/${id}`),
-            deleteTarget: () => confirm("Delete this target?") && sync("DELETE", `projectTargets/${id}`),
+            deleteTable: async () => await ask(`Delete table "${data.tables.find(t => t.id === id).name}" and all its rows?`, "Delete") && sync("DELETE", `tables/${id}`),
+            deleteTarget: async () => await ask("Delete this target?", "Delete") && sync("DELETE", `projectTargets/${id}`),
         };
         actions[btn.dataset.action]?.();
     });
@@ -281,7 +231,7 @@ function renderOverview() {
         const num = table.columns.find(c => c.type === "number");
         const total = num ? rows.reduce((s, r) => s + (Number(r.data[num.name]) || 0), 0) : null;
         $("table-tiles").insertAdjacentHTML("beforeend", `
-            <div class="metric-card clickable project-card" data-goto-tables>
+            <div class="metric-card clickable project-card" data-goto-tables tabindex="0" role="button" aria-label="Open table ${escapeHTML(table.name)} in Activities">
                 <div class="card-header">
                     <div class="icon-wrapper"><i data-lucide="table"></i></div>
                     <span class="card-tag">${escapeHTML(table.name)}</span>
@@ -309,13 +259,14 @@ function renderOverview() {
 function chartPlan(table, rows) {
     if (!rows.length) return [];
     const label = table.columns.find(c => c.type !== "number");
-    const nums = table.columns.filter(c => c.type === "number");
+    const allNums = table.columns.filter(c => c.type === "number");
+    const nums = allNums.slice(0, 6); // the 6 chart colors never repeat
     const labels = rows.map((r, i) => label ? String(r.data[label.name] ?? "(blank)") : `Row ${i + 1}`);
     const plan = [];
     if (nums.length) {
         plan.push({
             id: `chart-${table.id}-bar`, type: "bar", labels,
-            title: `${nums.map(c => c.name).join(", ")}${label ? ` by ${label.name}` : ""}`,
+            title: `${nums.map(c => c.name).join(", ")}${label ? ` by ${label.name}` : ""}${allNums.length > 6 ? ` (first 6 of ${allNums.length} number columns)` : ""}`,
             series: nums.map(c => ({ label: c.name, data: rows.map(r => r.data[c.name] ?? null) }))
         });
         const values = rows.map(r => Number(r.data[nums[0].name]) || 0);
@@ -335,60 +286,14 @@ function chartPlan(table, rows) {
 function renderCharts() {
     Object.values(charts).forEach(c => c.destroy());
     charts = {};
-    if (!$("tab-overview").classList.contains("active")) return;
-    const css = getComputedStyle(document.body);
-    const v = name => css.getPropertyValue(name).trim();
-    const text = v("--text-muted");
-    const grid = v("--chart-grid");
-    const color = i => v(`--series-${(i % 6) + 1}`);
-    const legend = { color: text, usePointStyle: true, pointStyle: "rectRounded", padding: 12, font: { family: "Inter", size: 12 } };
-
+    if (!$("tab-overview")?.classList.contains("active")) return; // gone when the project was not found
+    const { series } = chartColors();
     tables().forEach(table => chartPlan(table, rowsOf(table.id)).forEach(c => {
         const canvas = $(c.id);
         if (!canvas) return;
-        if (c.type === "bar") {
-            charts[c.id] = new Chart(canvas, {
-                type: "bar",
-                data: { labels: c.labels, datasets: c.series.map((s, i) => ({ ...s, backgroundColor: color(i), borderRadius: 4, maxBarThickness: 32 })) },
-                options: {
-                    responsive: true, maintainAspectRatio: false,
-                    interaction: { mode: "index", intersect: false },
-                    plugins: { legend: { display: c.series.length > 1, position: "top", align: "start", labels: legend } },
-                    scales: {
-                        x: { grid: { display: false }, border: { color: grid }, ticks: { color: text } },
-                        y: { beginAtZero: true, grid: { color: grid }, border: { display: false }, ticks: { color: text } }
-                    }
-                }
-            });
-            return;
-        }
-        // Past 6 slices the tail folds into "Other" so colors never repeat
-        let { labels, data: values } = c;
-        if (labels.length > 6) {
-            values = [...values.slice(0, 5), values.slice(5).reduce((a, b) => a + b, 0)];
-            labels = [...labels.slice(0, 5), "Other"];
-        }
-        const total = values.reduce((a, b) => a + b, 0);
-        const pct = n => (total ? Math.round(n / total * 100) : 0);
-        charts[c.id] = new Chart(canvas, {
-            type: "pie",
-            data: { labels, datasets: [{ data: values, backgroundColor: labels.map((_, i) => color(i)), borderColor: v("--bg-secondary"), borderWidth: 2 }] },
-            options: {
-                responsive: true, maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: "bottom",
-                        labels: {
-                            ...legend,
-                            // Value and share in the legend so slices are not told apart by color alone
-                            generateLabels: chart => Chart.overrides.doughnut.plugins.legend.labels.generateLabels(chart)
-                                .map(l => ({ ...l, text: `${l.text}: ${values[l.index].toLocaleString()} (${pct(values[l.index])}%)` }))
-                        }
-                    },
-                    tooltip: { callbacks: { label: ctx => ` ${ctx.raw.toLocaleString()} (${pct(ctx.raw)}%)` } }
-                }
-            }
-        });
+        charts[c.id] = c.type === "bar"
+            ? barChart(canvas, c.labels, c.series.map((s, i) => ({ ...s, backgroundColor: series(i) })))
+            : pieChart(canvas, c.labels, c.data);
     }));
 }
 
@@ -429,13 +334,4 @@ function applySearch() {
         }
     });
     filter([...document.querySelectorAll("#targets-list-element .target-todo-card")]);
-}
-
-function escapeHTML(value) {
-    return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
-}
-
-function formatDate(dateStr) {
-    const date = new Date(`${dateStr}T00:00`); // local midnight; a bare "YYYY-MM-DD" is read as UTC and shows a day early west of UTC
-    return isNaN(date.getTime()) ? dateStr : date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }

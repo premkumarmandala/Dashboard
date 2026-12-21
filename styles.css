@@ -189,6 +189,24 @@ button, input, select, textarea {
     color: inherit;
 }
 
+/* Keyboard users see where they are; a mouse click shows no ring */
+:focus-visible,
+.checkbox-container input:focus-visible ~ .checkmark {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+/* These fields already light up their border on focus */
+.form-group > input:focus-visible, .form-group > select:focus-visible, .form-group > textarea:focus-visible,
+.search-bar input:focus-visible { outline: none; }
+input:disabled { cursor: not-allowed; opacity: 0.6; }
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
 /* ==========================================
    LAYOUT STRUCTURE
    ========================================== */
@@ -315,12 +333,10 @@ button, input, select, textarea {
     height: 20px;
 }
 
-.dark-theme .theme-toggle .sun-icon { display: block; }
-.dark-theme .theme-toggle .moon-icon { display: none; }
-.light-theme .theme-toggle .sun-icon { display: none; }
-.light-theme .theme-toggle .moon-icon { display: block; }
-.lightblue-theme .theme-toggle .sun-icon { display: none; }
-.lightblue-theme .theme-toggle .moon-icon { display: block; }
+/* The icon shows the current theme: a moon for dark, a sun for the two light ones */
+.theme-toggle .moon-icon,
+.dark-theme .theme-toggle .sun-icon { display: none; }
+.dark-theme .theme-toggle .moon-icon { display: block; }
 
 /* --- MAIN CONTENT --- */
 .main-content {
@@ -825,6 +841,7 @@ tr:hover td {
 
 /* Viewer links inside table */
 .view-btn {
+    font-size: inherit;
     color: var(--primary);
     cursor: pointer;
     font-weight: 500;
@@ -1208,6 +1225,18 @@ tr:hover td {
     max-width: 720px;
 }
 
+.modal-box-small {
+    max-width: 420px;
+}
+
+.ask-message {
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.5;
+    white-space: pre-line; /* keeps the blank line between an error and its advice */
+    word-break: break-word;
+}
+
 @keyframes zoomIn {
     from { transform: scale(0.95); opacity: 0; }
     to { transform: scale(1); opacity: 1; }
@@ -1287,6 +1316,12 @@ tr:hover td {
     
     .sidebar.active {
         transform: translateX(0);
+        box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.5); /* dims the page; a tap there closes the menu */
+    }
+
+    /* ...without also pressing whatever button sits under the tap */
+    body:has(.sidebar.active) .main-content {
+        pointer-events: none;
     }
     
     .main-content {
