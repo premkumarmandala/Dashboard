@@ -42,6 +42,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     setupThemeToggle(renderCharts);
     setupNavigation();
     setupForms();
+    // Chart.js sizes the axes with the font it has; redraw once Inter is in, or the first digits get cut off
+    document.fonts.ready.then(renderCharts);
     await sync("GET", shareToken ? `share/${encodeURIComponent(shareToken)}` : "data");
 });
 

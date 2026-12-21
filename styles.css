@@ -999,19 +999,19 @@ tr:hover td {
 .form-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 16px;
+    gap: 0 16px; /* rows: each field's own margin spaces them, also when stacked on phones */
 }
 
 .form-grid-2 {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 16px;
+    gap: 0 16px; /* rows: each field's own margin spaces them, also when stacked on phones */
 }
 
 .form-grid-3 {
     display: grid;
     grid-template-columns: 1fr 1fr 1fr;
-    gap: 12px;
+    gap: 0 12px; /* rows: each field's own margin spaces them, also when stacked on phones */
 }
 
 .targets-list-container {

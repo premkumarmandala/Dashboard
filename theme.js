@@ -243,7 +243,7 @@ function setupTabs(onShow) {
         document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id === `tab-${tab}`));
         // The overview has nothing to search, so say so instead of jumping to another tab mid-typing
         search.disabled = tab === "overview";
-        search.placeholder = search.disabled ? "Search works on Activities and Targets" : search.dataset.placeholder;
+        search.placeholder = search.disabled ? "Search is off on Overview" : search.dataset.placeholder;
         history.replaceState(null, "", `#${tab}`);
         document.getElementById("sidebar").classList.remove("active");
         onShow?.(tab);
@@ -253,7 +253,11 @@ function setupTabs(onShow) {
         e.preventDefault();
         show(item.dataset.tab);
     }));
-    const start = location.hash.slice(1);
-    show(items.some(i => i.dataset.tab === start) ? start : "overview");
+    const fromAddress = () => {
+        const tab = location.hash.slice(1);
+        show(items.some(i => i.dataset.tab === tab) ? tab : "overview");
+    };
+    window.addEventListener("hashchange", fromAddress); // Back/Forward and #links switch tabs too
+    fromAddress();
     return show;
 }

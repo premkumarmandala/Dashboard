@@ -59,6 +59,8 @@ document.addEventListener("DOMContentLoaded", () => {
     setupForms();
     setupTargetsFilter();
     setupSidebarToggle();
+    // Chart.js sizes the axes with the font it has; redraw once Inter is in, or the first digits get cut off
+    document.fonts.ready.then(renderCharts);
 });
 
 // Update top bar date
