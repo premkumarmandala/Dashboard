@@ -199,6 +199,7 @@ function renderAll() {
     $("project-name").innerText = project.name;
     document.title = `${project.name} | My Personal Dashboard`;
     renderTables();
+    labelCells();
     renderOverview();
     renderTargets();
     lucide.createIcons();

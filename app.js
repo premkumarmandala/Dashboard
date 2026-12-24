@@ -120,6 +120,7 @@ function renderAll() {
     renderOverview();
     renderManualTable();
     renderPerformanceTable();
+    labelCells();
     renderTargets();
     renderCharts();
 }

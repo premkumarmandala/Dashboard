@@ -331,6 +331,14 @@ function applySearch() {
     filter(list, [...list.querySelectorAll(".target-todo-card")], text => `<div class="empty-note no-matches">${text}</div>`);
 }
 
+// Phones show each table row as a card, where every cell needs its column's name (see PHONES in styles.css)
+function labelCells() {
+    document.querySelectorAll("main tr[data-row]").forEach(row => {
+        const heads = row.closest("table").tHead.rows[0].cells;
+        [...row.cells].forEach((cell, i) => cell.dataset.label = heads[i].textContent);
+    });
+}
+
 let targetFilter = "all";
 
 function setupTargetFilter(onChange) {
