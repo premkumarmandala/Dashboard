@@ -40,6 +40,8 @@
     --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
     --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.1);
     --shadow-lg: 0 16px 32px rgba(0, 0, 0, 0.15);
+    --glass-blur: blur(4px);
+    --bg-image: url('/bg-light.svg');
 }
 
 /* Default: white workspace, navy sidebar */
@@ -64,8 +66,6 @@
     --accent-amber-bg: rgba(180, 83, 9, 0.08);
     --accent-rose: #be123c;
     --accent-rose-bg: rgba(190, 18, 60, 0.08);
-
-    --glass-blur: blur(4px);
 }
 
 .lightblue-theme .sidebar {
@@ -80,6 +80,7 @@
 
 .dark-theme {
     color-scheme: dark;
+    --bg-image: url('/bg-dark.svg');
     --bg-page: #0b1220;
     --bg-primary: #0f172a;
     --bg-secondary: #1e293b;
@@ -109,8 +110,6 @@
     --series-6: #0aac23;
     --series-bugs: #eb6263;
     --chart-grid: #334155;
-
-    --glass-blur: blur(4px);
 }
 
 /* Neutral gray, all-white */
@@ -135,8 +134,6 @@
     --accent-amber-bg: rgba(180, 83, 9, 0.08);
     --accent-rose: #be123c;
     --accent-rose-bg: rgba(190, 18, 60, 0.08);
-
-    --glass-blur: blur(4px);
 }
 
 /* ==========================================
@@ -152,12 +149,26 @@
     scrollbar-color: var(--border-color) transparent;
 }
 
+[hidden] { display: none !important; }
+main:focus { outline: none; } /* takes focus only when the button that had it is gone */
+/* The page behind a modal doesn't scroll */
+body:has(.modal-overlay.active) { overflow: hidden; }
+
 body {
     background-color: var(--bg-page);
     color: var(--text-main);
     overflow-x: hidden;
     min-height: 100vh;
     transition: background-color var(--transition-normal), color var(--transition-normal);
+}
+
+/* The picture behind every page. A fixed layer, as phones handle background-attachment: fixed badly */
+body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: var(--bg-image) center / cover no-repeat;
 }
 
 /* Custom Scrollbar */
@@ -195,10 +206,10 @@ button, input, select, textarea {
     outline: 2px solid var(--primary);
     outline-offset: 2px;
 }
-/* These fields already light up their border on focus */
+/* These fields light up their border and a ring on focus instead */
 .form-group > input:focus-visible, .form-group > select:focus-visible, .form-group > textarea:focus-visible,
 .search-bar input:focus-visible { outline: none; }
-input:disabled { cursor: not-allowed; opacity: 0.6; }
+input:disabled, select:disabled { cursor: not-allowed; opacity: 0.6; }
 
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -333,10 +344,10 @@ input:disabled { cursor: not-allowed; opacity: 0.6; }
     height: 20px;
 }
 
-/* The icon shows the current theme: a moon for dark, a sun for the two light ones */
-.theme-toggle .moon-icon,
-.dark-theme .theme-toggle .sun-icon { display: none; }
-.dark-theme .theme-toggle .moon-icon { display: block; }
+/* The icon shows the current theme */
+body:not(.lightblue-theme) .droplet-icon,
+body:not(.light-theme) .sun-icon,
+body:not(.dark-theme) .moon-icon { display: none; }
 
 /* --- MAIN CONTENT --- */
 .main-content {
@@ -517,13 +528,13 @@ input:disabled { cursor: not-allowed; opacity: 0.6; }
 }
 
 /* Accents per card category */
-.manual-card:hover, .manual-card.clickable:focus {
+.manual-card:hover, .manual-card.clickable:focus-visible {
     border-color: var(--primary);
 }
-.performance-card:hover, .performance-card.clickable:focus {
+.performance-card:hover, .performance-card.clickable:focus-visible {
     border-color: var(--accent-emerald);
 }
-.target-card:hover, .target-card.clickable:focus {
+.target-card:hover, .target-card.clickable:focus-visible {
     border-color: var(--accent-amber);
 }
 
@@ -612,8 +623,11 @@ input:disabled { cursor: not-allowed; opacity: 0.6; }
     font-size: 12px;
     color: var(--text-muted);
 }
+.footer-stats { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.one-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .arrow-icon {
+    flex-shrink: 0;
     width: 16px;
     height: 16px;
     transition: transform var(--transition-fast);
@@ -640,7 +654,7 @@ input:disabled { cursor: not-allowed; opacity: 0.6; }
 
 .progress-bar {
     height: 100%;
-    background: var(--primary);
+    background: var(--accent-amber);
     border-radius: var(--radius-full);
     transition: width var(--transition-normal) ease-in-out;
 }
@@ -791,7 +805,10 @@ td {
     border-bottom: 1px solid var(--border-color);
     color: var(--text-main);
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
+.wrap-cell { white-space: normal; min-width: 280px; overflow-wrap: anywhere; }
+.num { text-align: right; }
 
 tr:last-child td {
     border-bottom: none;
@@ -832,6 +849,11 @@ tr:hover td {
 .badge-warning {
     background-color: var(--accent-amber-bg);
     color: var(--accent-amber);
+}
+
+.badge-neutral {
+    background-color: var(--bg-tertiary);
+    color: var(--text-muted);
 }
 
 .badge-info {
@@ -976,7 +998,7 @@ tr:hover td {
     min-width: 0; /* lets date inputs shrink to fit their grid column */
 }
 
-.form-group label {
+.form-group label, .field-label {
     font-size: 12px;
     font-weight: 600;
     color: var(--text-muted);
@@ -989,29 +1011,19 @@ tr:hover td {
     padding: 10px 14px;
     font-size: 14px;
     color: var(--text-main);
-    transition: border-color var(--transition-fast);
+    transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
 .form-group input:focus, .form-group select:focus, .form-group textarea:focus {
     border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--primary-bg);
 }
 
-.form-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0 16px; /* rows: each field's own margin spaces them, also when stacked on phones */
-}
-
+.form-grid,
 .form-grid-2 {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 0 16px; /* rows: each field's own margin spaces them, also when stacked on phones */
-}
-
-.form-grid-3 {
-    display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
-    gap: 0 12px; /* rows: each field's own margin spaces them, also when stacked on phones */
 }
 
 .targets-list-container {
@@ -1161,27 +1173,12 @@ tr:hover td {
     display: flex;
     align-items: center;
     gap: 4px;
-    color: var(--text-muted);
 }
+.target-date-badge:not(.text-danger) { color: var(--text-muted); }
 
 .target-date-badge svg {
     width: 12px;
     height: 12px;
-}
-
-.target-delete-btn {
-    color: var(--text-muted);
-    cursor: pointer;
-    transition: var(--transition-fast);
-}
-
-.target-delete-btn:hover {
-    color: var(--accent-rose);
-}
-
-.target-delete-btn svg {
-    width: 14px;
-    height: 14px;
 }
 
 /* ==========================================
@@ -1256,6 +1253,9 @@ tr:hover td {
 }
 
 .modal-close {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
     font-size: 28px;
     color: var(--text-muted);
     cursor: pointer;
@@ -1301,6 +1301,12 @@ tr:hover td {
     margin-bottom: 16px;
 }
 
+.modal-body-content a, .empty-note a {
+    color: var(--primary);
+    text-decoration: underline;
+    overflow-wrap: anywhere;
+}
+
 .modal-body-content li {
     margin-bottom: 6px;
 }
@@ -1309,13 +1315,28 @@ tr:hover td {
    RESPONSIVE LAYOUTS (MEDIA QUERIES)
    ========================================== */
 
+@media (min-width: 1025px) {
+    .target-form-card {
+        position: sticky;
+        top: 94px; /* below the header */
+    }
+}
+
+/* Fingers need bigger buttons than a mouse */
+@media (pointer: coarse) {
+    .btn-icon, .modal-close { width: 38px; height: 38px; }
+}
+
 @media (max-width: 1024px) {
     .sidebar {
         transform: translateX(-100%);
+        visibility: hidden; /* so Tab skips the closed menu */
+        transition: transform var(--transition-normal), visibility var(--transition-normal);
     }
     
     .sidebar.active {
         transform: translateX(0);
+        visibility: visible;
         box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.5); /* dims the page; a tap there closes the menu */
     }
 
@@ -1351,10 +1372,6 @@ tr:hover td {
         grid-template-columns: 1fr;
     }
     
-    .form-grid-3 {
-        grid-template-columns: 1fr;
-    }
-    
     .flex-header {
         flex-direction: column;
         align-items: flex-start;
@@ -1364,12 +1381,18 @@ tr:hover td {
     .main-header {
         padding: 0 20px;
     }
+
+    .table-card-actions { width: 100%; gap: 4px; }
+    .table-card-actions .btn { padding: 10px; }
+    .table-card-actions .btn-delete { margin-left: auto; } /* away from the other buttons */
 }
 
 @media (max-width: 480px) {
     .header-date {
         display: none;
     }
+
+    .canvas-wrapper { height: 340px; } /* room for a pie above its wrapped legend */
 
     .form-grid, .form-grid-2 {
         grid-template-columns: 1fr;
@@ -1403,9 +1426,8 @@ tr:hover td {
     align-items: flex-start;
     gap: 16px;
 }
-.home-top .theme-toggle { width: auto; }
 a.metric-card { color: inherit; text-decoration: none; }
-.project-card:hover { border-color: var(--primary); }
+.project-card:hover, .project-wrap:hover .project-card { border-color: var(--primary); }
 .project-card h3 {
     font-family: var(--font-title);
     font-size: 20px;
@@ -1432,7 +1454,9 @@ a.metric-card { color: inherit; text-decoration: none; }
 .read-only .target-delete-btn,
 .read-only #create-table-btn,
 .read-only .table-card-actions,
-.read-only .home-link { display: none; }
+.read-only .home-link,
+.read-only #logout,
+body:not(.read-only) .view-only { display: none; }
 .read-only .checkbox-container { pointer-events: none; }
 .read-only .targets-workspace { grid-template-columns: 1fr; }
 .add-project-card {
@@ -1453,9 +1477,10 @@ a.metric-card { color: inherit; text-decoration: none; }
     border-radius: var(--radius-lg);
     padding: 20px;
     margin-bottom: 24px;
+    scroll-margin-top: 94px; /* below the sticky header */
 }
 .user-table-card .table-wrapper { margin-top: 16px; }
-.table-card-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.table-card-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .attr-row {
     display: grid;
     grid-template-columns: 1fr 130px auto;
@@ -1471,13 +1496,31 @@ a.metric-card { color: inherit; text-decoration: none; }
     font-size: 14px;
     color: var(--text-main);
 }
+.attr-row:only-child .btn-delete { visibility: hidden; } /* a table needs one attribute */
 .empty-note {
     text-align: center;
     color: var(--text-muted);
     padding: 40px;
+    grid-column: 1 / -1;
 }
+.loading-note ~ * { visibility: hidden; } /* keeps its size, which the charts need */
 
-.home-actions { display: flex; gap: 8px; }
+#toast {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 300;
+    padding: 12px 20px;
+    border-radius: var(--radius-md);
+    background-color: var(--text-main);
+    color: var(--bg-secondary);
+    box-shadow: var(--shadow-lg);
+    font-size: 14px;
+    font-weight: 500;
+}
+#toast:empty { visibility: hidden; }
+
+.home-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .home-actions .theme-toggle { width: auto; }
 .footer-left { margin-right: auto; }
 
@@ -1489,7 +1532,8 @@ a.metric-card { color: inherit; text-decoration: none; }
     padding: 20px;
 }
 .login-wrapper .modal-box { max-width: 400px; }
-.login-error {
+.show-password { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 13px; color: var(--text-muted); }
+.form-error {
     color: var(--accent-rose);
     font-size: 13px;
     min-height: 18px;

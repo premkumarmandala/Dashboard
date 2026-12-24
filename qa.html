@@ -10,7 +10,8 @@
     <!-- Lucide Icons -->
     <script src="/vendor/lucide.min.js"></script>
     <!-- Core Stylesheet -->
-    <link rel="stylesheet" href="styles.css">
+    <link rel="icon" href="/favicon.svg">
+    <link rel="stylesheet" href="/styles.css">
 </head>
 <body class="lightblue-theme">
     <script src="/theme.js"></script>
@@ -52,10 +53,12 @@
 
             <div class="sidebar-footer">
                 <button class="theme-toggle" id="theme-toggle" aria-label="Toggle light/dark theme">
+                    <i data-lucide="droplet" class="droplet-icon"></i>
                     <i data-lucide="sun" class="sun-icon"></i>
                     <i data-lucide="moon" class="moon-icon"></i>
                     <span>Switch Theme</span>
                 </button>
+                <button class="theme-toggle" id="logout"><i data-lucide="log-out"></i><span>Log out</span></button>
             </div>
         </aside>
 
@@ -65,15 +68,16 @@
             <!-- Top Navigation Header -->
             <header class="main-header">
                 <div class="header-left">
-                    <button class="mobile-toggle" id="mobile-toggle" aria-label="Toggle navigation menu">
+                    <button class="mobile-toggle" id="mobile-toggle" aria-expanded="false" aria-label="Toggle navigation menu">
                         <i data-lucide="menu"></i>
                     </button>
                     <div class="search-bar">
                         <i data-lucide="search"></i>
-                        <input type="text" id="global-search" placeholder="Search releases, projects or targets..." aria-label="Search releases, projects or targets">
+                        <input type="search" id="global-search" placeholder="Search releases, projects or targets..." aria-label="Search releases, projects or targets">
                     </div>
                 </div>
                 <div class="header-right">
+                    <span class="badge badge-info view-only">View only</span>
                     <div class="header-date" id="header-date">
                         <i data-lucide="calendar"></i>
                         <span id="current-date-span"></span>
@@ -83,6 +87,7 @@
 
             <!-- Content Area -->
             <div class="content-wrapper">
+                <p class="empty-note loading-note" role="status">Loading&hellip;</p>
 
                 <!-- 1. OVERVIEW TAB -->
                 <section id="tab-overview" class="tab-panel active">
@@ -121,7 +126,11 @@
                                 </div>
                             </div>
                             <div class="card-footer">
-                                <span>SIT Env: <strong id="manual-total-sit">&ndash;</strong> | BAT Env: <strong id="manual-total-bat">&ndash;</strong> | Reg: <strong id="manual-total-regression">&ndash;</strong></span>
+                                <span class="footer-stats">
+                                    <span>SIT Env: <strong id="manual-total-sit">&ndash;</strong></span>
+                                    <span>BAT Env: <strong id="manual-total-bat">&ndash;</strong></span>
+                                    <span>Reg: <strong id="manual-total-regression">&ndash;</strong></span>
+                                </span>
                                 <i data-lucide="arrow-right" class="arrow-icon"></i>
                             </div>
                         </div>
@@ -152,7 +161,10 @@
                                 </div>
                             </div>
                             <div class="card-footer">
-                                <span>Reports & Recommendations: <strong id="perf-reports-status">&ndash;</strong></span>
+                                <span class="footer-stats">
+                                    <span>Reports: <strong id="perf-reports-count">&ndash;</strong></span>
+                                    <span>Recommendations: <strong id="perf-recs-count">&ndash;</strong></span>
+                                </span>
                                 <i data-lucide="arrow-right" class="arrow-icon"></i>
                             </div>
                         </div>
@@ -178,7 +190,7 @@
                                 </div>
                             </div>
                             <div class="card-footer">
-                                <span>Next: <strong id="target-next-milestone">&ndash;</strong></span>
+                                <span class="one-line">Next: <strong id="target-next-milestone">&ndash;</strong></span>
                                 <i data-lucide="arrow-right" class="arrow-icon"></i>
                             </div>
                         </div>
@@ -267,11 +279,11 @@
                     <!-- Toggle Inner Tabs for Tables -->
                     <div class="sub-tabs-container">
                         <div class="sub-tabs">
-                            <button class="sub-tab active" data-subtab="manual">
+                            <button class="sub-tab active" aria-pressed="true" data-subtab="manual">
                                 <i data-lucide="terminal"></i>
                                 <span>Manual Testing</span>
                             </button>
-                            <button class="sub-tab" data-subtab="performance">
+                            <button class="sub-tab" aria-pressed="false" data-subtab="performance">
                                 <i data-lucide="zap"></i>
                                 <span>Performance Testing</span>
                             </button>
@@ -373,9 +385,9 @@
                             <div class="list-header">
                                 <h3>Target Roadmap List</h3>
                                 <div class="filters">
-                                    <button class="filter-chip active" data-filter="all">All</button>
-                                    <button class="filter-chip" data-filter="pending">Pending</button>
-                                    <button class="filter-chip" data-filter="completed">Completed</button>
+                                    <button class="filter-chip active" aria-pressed="true" data-filter="all">All</button>
+                                    <button class="filter-chip" aria-pressed="false" data-filter="pending">Pending</button>
+                                    <button class="filter-chip" aria-pressed="false" data-filter="completed">Completed</button>
                                 </div>
                             </div>
                             <div class="targets-list" id="targets-list-element">
@@ -512,6 +524,6 @@
     </div>
 
     <!-- Core App Logic -->
-    <script src="app.js"></script>
+    <script src="/app.js"></script>
 </body>
 </html>

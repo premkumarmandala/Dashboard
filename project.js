@@ -1,28 +1,24 @@
 // Page logic for one user-built project: project.html?id=N
 
-// A share link (?share=<token>) opens the page view-only, with only that project's data
-const shareToken = new URLSearchParams(location.search).get("share");
 let projectId = Number(new URLSearchParams(location.search).get("id"));
 let data = { projects: [], tables: [], rows: [], projectTargets: [] };
 let charts = {};
-let targetFilter = "all";
 let rowTarget = null; // { tableId, rowId } while the row modal is open
 let columnTableId = null;
+let editTableId = null; // null while the table window creates a new table
 
 const $ = id => document.getElementById(id);
 const tables = () => data.tables.filter(t => t.projectId === projectId);
 const rowsOf = tableId => data.rows.filter(r => r.tableId === tableId);
 const TYPES = { text: "Text", number: "Number", date: "Date" };
 const known = type => Object.hasOwn(TYPES, type) ? type : "text";
-// The QA page's categories keep their badge colors; any other category is blue
-const CATEGORY_BADGES = { Manual: "badge-danger", Performance: "badge-success", Automation: "badge-info", Infrastructure: "badge-warning" };
 
 // Every API call answers with the full data set, as on the QA page
 async function sync(method, path, body) {
     const json = await apiCall(method, path, body);
     if (!json) return false;
     Object.assign(data, json);
-    renderAll();
+    keepFocus(renderAll);
     return true;
 }
 
@@ -37,7 +33,8 @@ async function submit(e, method, path, body) {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
-    $("current-date-span").innerText = new Date().toLocaleDateString("en-US", { weekday: "short", year: "numeric", month: "short", day: "numeric" });
+    updateHeaderDate();
+    setInterval(updateHeaderDate, 60000);
     if (shareToken) document.body.classList.add("read-only");
     setupThemeToggle(renderCharts);
     setupNavigation();
@@ -50,33 +47,48 @@ document.addEventListener("DOMContentLoaded", async () => {
 function setupNavigation() {
     // Charts drawn while hidden have no size, so redraw when the overview shows
     setupTabs(tab => tab === "overview" && renderCharts());
-    $("mobile-toggle").onclick = () => $("sidebar").classList.toggle("active");
-    // On small screens the open sidebar covers the menu button, so a tap outside closes it
-    document.addEventListener("click", e => {
-        if (!$("sidebar").contains(e.target) && !$("mobile-toggle").contains(e.target)) $("sidebar").classList.remove("active");
-    });
-    document.querySelectorAll(".filter-chip").forEach(chip => chip.onclick = () => {
-        document.querySelectorAll(".filter-chip").forEach(c => c.classList.toggle("active", c === chip));
-        targetFilter = chip.dataset.filter;
-        renderTargets();
-    });
-    $("global-search").addEventListener("input", applySearch);
+    setupSidebarToggle();
+    setupTargetFilter(renderTargets);
 }
 
 // ==========================================
 // FORMS
 // ==========================================
 
-function attrRow(name = "", type = "text") {
+// saved: a column the table already has. Its type is fixed and it can't be removed, as rows hold its values
+function attrRow(name = "", type = "text", saved = false) {
     const row = document.createElement("div");
     row.className = "attr-row";
+    if (saved) row.dataset.old = name;
     row.innerHTML = `
         <input type="text" placeholder="Attribute name, e.g. Month" maxlength="60" aria-label="Attribute name" value="${escapeHTML(name)}">
-        <select aria-label="Attribute type">${Object.entries(TYPES).map(([v, l]) => `<option value="${v}" ${v === type ? "selected" : ""}>${l}</option>`).join("")}</select>
-        <button type="button" class="btn-icon btn-delete" title="Remove attribute" aria-label="Remove attribute"><i data-lucide="x"></i></button>`;
-    row.querySelector("button").onclick = () => $("attr-list").children.length > 1 && row.remove();
+        <select aria-label="Attribute type" ${saved ? "disabled" : ""}>${Object.entries(TYPES).map(([v, l]) => `<option value="${v}" ${v === type ? "selected" : ""}>${l}</option>`).join("")}</select>
+        ${saved ? "" : `<button type="button" class="btn-icon btn-delete" title="Remove attribute" aria-label="Remove attribute"><i data-lucide="x"></i></button>`}`;
+    if (!saved) row.querySelector("button").onclick = () => row.remove();
     $("attr-list").appendChild(row);
     lucide.createIcons();
+    return row;
+}
+
+// table: the one to edit, or nothing to create one
+function openTableModal(table) {
+    editTableId = table?.id ?? null;
+    $("table-form").reset();
+    formError($("table-form"), "");
+    $("attr-list").innerHTML = "";
+    $("table-modal-title").innerText = table ? "Edit Table" : "Create Table";
+    $("table-submit").innerText = table ? "Save Table" : "Create Table";
+    $("table-name").value = table?.name ?? "";
+    if (table) table.columns.forEach(c => attrRow(c.name, c.type, true));
+    else {
+        attrRow("Name", "text");
+        attrRow("Value", "number");
+    }
+    openModal("table-modal");
+}
+
+function formError(form, message) {
+    form.querySelector(".form-error").innerText = message;
 }
 
 // Returns an error message, or "" when the names are fine
@@ -88,27 +100,27 @@ function checkNames(names) {
 }
 
 function setupForms() {
-    $("create-table-btn").onclick = () => {
-        $("table-form").reset();
-        $("attr-list").innerHTML = "";
-        attrRow("Name", "text");
-        attrRow("Value", "number");
-        openModal("table-modal");
-    };
-    $("add-attr-btn").onclick = () => attrRow();
+    $("create-table-btn").onclick = () => openTableModal();
+    $("add-attr-btn").onclick = () => attrRow().querySelector("input").focus();
 
     $("table-form").onsubmit = e => {
-        const columns = [...$("attr-list").children].map(r => ({ name: r.querySelector("input").value.trim(), type: r.querySelector("select").value }));
+        const attrs = [...$("attr-list").children].map(r => ({ old: r.dataset.old, name: r.querySelector("input").value.trim(), type: r.querySelector("select").value }));
+        const columns = attrs.map(({ name, type }) => ({ name, type }));
         const error = checkNames(columns.map(c => c.name));
-        if (error) { e.preventDefault(); return notify(error); }
-        submit(e, "POST", "tables", { projectId, name: $("table-name").value.trim(), columns });
+        formError(e.target, error);
+        if (error) return e.preventDefault();
+        const name = $("table-name").value.trim();
+        if (editTableId === null) return submit(e, "POST", "tables", { projectId, name, columns });
+        const renamed = Object.fromEntries(attrs.filter(a => a.old !== undefined && a.old !== a.name).map(a => [a.old, a.name]));
+        submit(e, "PUT", `tables/${editTableId}`, { name, columns, renamed });
     };
 
     $("column-form").onsubmit = e => {
         const table = data.tables.find(t => t.id === columnTableId);
         const columns = [...table.columns, { name: $("column-name").value.trim(), type: $("column-type").value }];
         const error = checkNames(columns.map(c => c.name));
-        if (error) { e.preventDefault(); return notify(error); }
+        formError(e.target, error);
+        if (error) return e.preventDefault();
         submit(e, "PUT", `tables/${table.id}`, { columns });
     };
 
@@ -120,6 +132,9 @@ function setupForms() {
             const raw = $(`row-field-${i}`).value.trim();
             values[c.name] = raw === "" ? null : c.type === "number" ? Number(raw) : raw;
         });
+        const blank = Object.values(values).every(v => v === null);
+        formError(e.target, blank ? "Fill in at least one value." : "");
+        if (blank) return e.preventDefault();
         if (old) submit(e, "PUT", `rows/${old.id}`, { data: values });
         else submit(e, "POST", "rows", { tableId: table.id, data: values });
     };
@@ -139,7 +154,8 @@ function setupForms() {
             addRow: () => openRowModal(id),
             editRow: () => openRowModal(data.rows.find(r => r.id === id).tableId, id),
             deleteRow: async () => await ask("Delete this row?", "Delete") && sync("DELETE", `rows/${id}`),
-            addColumn: () => { columnTableId = id; $("column-form").reset(); openModal("column-modal"); },
+            addColumn: () => { columnTableId = id; $("column-form").reset(); formError($("column-form"), ""); openModal("column-modal"); },
+            editTable: () => openTableModal(data.tables.find(t => t.id === id)),
             deleteTable: async () => await ask(`Delete table "${data.tables.find(t => t.id === id).name}" and all its rows?`, "Delete") && sync("DELETE", `tables/${id}`),
             deleteTarget: async () => await ask("Delete this target?", "Delete") && sync("DELETE", `projectTargets/${id}`),
         };
@@ -165,6 +181,7 @@ function openRowModal(tableId, rowId = null) {
             <label for="row-field-${i}">${escapeHTML(c.name)} (${TYPES[known(c.type)]})</label>
             <input id="row-field-${i}" type="${known(c.type)}" ${c.type === "number" ? 'step="any"' : ""} value="${escapeHTML(row?.data[c.name] ?? "")}">
         </div>`).join("");
+    formError($("row-form"), "");
     openModal("row-modal");
 }
 
@@ -176,7 +193,7 @@ function renderAll() {
     if (shareToken) projectId = data.projects[0]?.id; // a share reply holds just one project
     const project = data.projects.find(p => p.id === projectId);
     if (!project) {
-        document.querySelector(".content-wrapper").innerHTML = `<p class="empty-note">Project not found. <a href="/">Back to all projects</a></p>`;
+        document.querySelector(".content-wrapper").innerHTML = `<p class="empty-note">Project not found.${shareToken ? "" : ' <a href="/">Back to all projects</a>'}</p>`;
         return;
     }
     $("project-name").innerText = project.name;
@@ -188,8 +205,9 @@ function renderAll() {
 }
 
 function cell(value, type) {
-    if (value === null || value === undefined) return `<span class="text-muted">&ndash;</span>`;
-    return escapeHTML(type === "number" ? Number(value).toLocaleString() : value);
+    if (value === null || value === undefined) return `<td class="text-muted ${type === "number" ? "num" : ""}">&ndash;</td>`;
+    if (type === "number") return `<td class="num">${escapeHTML(Number(value).toLocaleString())}</td>`;
+    return `<td class="${wrapClass(value)}">${escapeHTML(type === "date" ? formatDate(value) : value)}</td>`;
 }
 
 function renderTables() {
@@ -198,23 +216,24 @@ function renderTables() {
     list.forEach(table => {
         const rows = rowsOf(table.id);
         $("tables-list").insertAdjacentHTML("beforeend", `
-            <div class="user-table-card">
+            <div class="user-table-card" id="table-${table.id}">
                 <div class="flex-header">
                     <h3>${escapeHTML(table.name)} <span class="badge badge-info">${rows.length} row${rows.length === 1 ? "" : "s"}</span></h3>
                     <div class="table-card-actions">
                         <button class="btn btn-primary" data-action="addRow" data-id="${table.id}"><i data-lucide="plus"></i> Row</button>
                         <button class="btn btn-secondary" data-action="addColumn" data-id="${table.id}"><i data-lucide="columns-3"></i> Column</button>
+                        <button class="btn-icon" data-action="editTable" data-id="${table.id}" title="Rename table or columns" aria-label="Rename table ${escapeHTML(table.name)} or its columns"><i data-lucide="edit-3"></i></button>
                         <button class="btn-icon btn-delete" data-action="deleteTable" data-id="${table.id}" title="Delete table" aria-label="Delete table ${escapeHTML(table.name)}"><i data-lucide="trash-2"></i></button>
                     </div>
                 </div>
                 <div class="table-wrapper">
                     <table>
-                        <thead><tr>${table.columns.map(c => `<th>${escapeHTML(c.name)}</th>`).join("")}<th class="actions-col">Actions</th></tr></thead>
-                        <tbody>${rows.length ? rows.map(r => `
-                            <tr data-row>${table.columns.map(c => `<td>${cell(r.data[c.name], c.type)}</td>`).join("")}
+                        <thead><tr>${table.columns.map(c => `<th class="${c.type === "number" ? "num" : ""}">${escapeHTML(c.name)}</th>`).join("")}<th class="actions-col">Actions</th></tr></thead>
+                        <tbody>${rows.length ? rows.map((r, i) => `
+                            <tr data-row>${table.columns.map(c => cell(r.data[c.name], c.type)).join("")}
                                 <td class="actions-col"><div class="action-btns">
-                                    <button class="btn-icon btn-edit" data-action="editRow" data-id="${r.id}" title="Edit row" aria-label="Edit row"><i data-lucide="edit-3"></i></button>
-                                    <button class="btn-icon btn-delete" data-action="deleteRow" data-id="${r.id}" title="Delete row" aria-label="Delete row"><i data-lucide="trash-2"></i></button>
+                                    <button class="btn-icon btn-edit" data-action="editRow" data-id="${r.id}" title="Edit row" aria-label="Edit row ${i + 1} of ${escapeHTML(table.name)}"><i data-lucide="edit-3"></i></button>
+                                    <button class="btn-icon btn-delete" data-action="deleteRow" data-id="${r.id}" title="Delete row" aria-label="Delete row ${i + 1} of ${escapeHTML(table.name)}"><i data-lucide="trash-2"></i></button>
                                 </div></td>
                             </tr>`).join("") : `<tr><td colspan="${table.columns.length + 1}" class="empty-note">No rows yet.${shareToken ? "" : ' Click "+ Row".'}</td></tr>`}
                         </tbody>
@@ -233,7 +252,7 @@ function renderOverview() {
         const num = table.columns.find(c => c.type === "number");
         const total = num ? rows.reduce((s, r) => s + (Number(r.data[num.name]) || 0), 0) : null;
         $("table-tiles").insertAdjacentHTML("beforeend", `
-            <div class="metric-card clickable project-card" data-goto-tables tabindex="0" role="button" aria-label="Open table ${escapeHTML(table.name)} in Activities">
+            <div class="metric-card clickable project-card" data-goto-table="${table.id}" tabindex="0" role="button" aria-label="Open table ${escapeHTML(table.name)} in Activities">
                 <div class="card-header">
                     <div class="icon-wrapper"><i data-lucide="table"></i></div>
                     <span class="card-tag">${escapeHTML(table.name)}</span>
@@ -253,7 +272,10 @@ function renderOverview() {
             <h2 class="section-title"><i data-lucide="table"></i> ${escapeHTML(table.name)}</h2>
             ${boxes ? `<div class="charts-section">${boxes}</div>` : `<p class="empty-note">Add rows to see charts.</p>`}`);
     });
-    document.querySelectorAll("[data-goto-tables]").forEach(t => t.onclick = () => document.querySelector('[data-tab="tables"]').click());
+    document.querySelectorAll("[data-goto-table]").forEach(t => t.onclick = () => {
+        document.querySelector('[data-tab="tables"]').click();
+        $(`table-${t.dataset.gotoTable}`).scrollIntoView();
+    });
     renderCharts();
 }
 
@@ -300,40 +322,5 @@ function renderCharts() {
 }
 
 function renderTargets() {
-    let list = data.projectTargets.filter(t => t.projectId === projectId);
-    if (targetFilter !== "all") list = list.filter(t => t.completed === (targetFilter === "completed"));
-    list.sort((a, b) => a.completed === b.completed ? new Date(a.date) - new Date(b.date) : a.completed ? 1 : -1);
-    $("targets-list-element").innerHTML = list.length ? list.map(t => `
-        <div class="target-todo-card ${t.completed ? "completed" : ""}">
-            <div class="target-card-top">
-                <label class="checkbox-container">
-                    <input type="checkbox" ${t.completed ? "checked" : ""} ${shareToken ? "disabled" : ""} data-action="toggleTarget" data-id="${t.id}" aria-label="Done">
-                    <span class="checkmark"></span>
-                </label>
-                <span class="target-title-text">${escapeHTML(t.title)}</span>
-            </div>
-            <div class="target-card-meta">
-                ${t.category ? `<span class="badge ${CATEGORY_BADGES[t.category] || "badge-info"}">${escapeHTML(t.category)}</span>` : ""}
-                <span class="target-date-badge"><i data-lucide="clock"></i><span>${formatDate(t.date)}</span></span>
-                <button class="target-delete-btn" data-action="deleteTarget" data-id="${t.id}" title="Delete target" aria-label="Delete target"><i data-lucide="trash-2"></i></button>
-            </div>
-        </div>`).join("") : `<div class="empty-note" style="grid-column: 1 / -1;">No targets matching filter.</div>`;
-    lucide.createIcons();
-    applySearch(); // every redraw ends here: renderAll calls this last, and so do the filter chips
-}
-
-// Hides table rows and targets that don't contain the search text
-function applySearch() {
-    const query = $("global-search").value.trim().toLowerCase();
-    const filter = els => els.forEach(el => el.style.display = el.textContent.toLowerCase().includes(query) ? "" : "none");
-    document.querySelectorAll("#tables-list tbody").forEach(tbody => {
-        tbody.querySelector(".no-matches")?.remove();
-        const rows = [...tbody.querySelectorAll("tr[data-row]")];
-        filter(rows);
-        if (rows.length && rows.every(r => r.style.display === "none")) {
-            const span = tbody.closest("table").tHead.rows[0].cells.length;
-            tbody.insertAdjacentHTML("beforeend", `<tr class="no-matches"><td colspan="${span}" class="empty-note">No matches for "${escapeHTML(query)}".</td></tr>`);
-        }
-    });
-    filter([...document.querySelectorAll("#targets-list-element .target-todo-card")]);
+    renderTargetCards(data.projectTargets.filter(t => t.projectId === projectId));
 }

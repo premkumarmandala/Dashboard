@@ -5,7 +5,7 @@
 | `login.html` + `login.js` | The login page |
 | `index.html` + `home.js` | Home: a card for each project, plus a (+) card to create a new one |
 | `qa.html` + `app.js` | Project 1, the QA Dashboard |
-| `project.html` + `project.js` | A project you created: build your own tables (name + attributes), add rows and columns, see charts drawn from them |
+| `project.html` + `project.js` | A project you created: build your own tables (name + attributes), add rows and columns, rename any of them, see charts drawn from them |
 
 All pages share `styles.css` and get their data from PostgreSQL through `server.py`. Chart.js, the Lucide icons and the fonts are copies in `vendor/` (pinned versions, checked against npm's published checksums when downloaded), so the pages load nothing from other websites.
 

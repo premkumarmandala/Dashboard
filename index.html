@@ -6,12 +6,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My Personal Dashboard</title>
     <script src="/vendor/lucide.min.js"></script>
+    <link rel="icon" href="/favicon.svg">
     <link rel="stylesheet" href="/styles.css">
 </head>
 
 <body class="lightblue-theme">
     <script src="/theme.js"></script>
-    <div class="home-wrapper">
+    <main class="home-wrapper">
         <div class="page-header home-top">
             <div>
                 <h1>My Personal Dashboard</h1>
@@ -19,6 +20,7 @@
             </div>
             <div class="home-actions">
                 <button class="theme-toggle" id="theme-toggle" aria-label="Toggle light/dark theme">
+                    <i data-lucide="droplet" class="droplet-icon"></i>
                     <i data-lucide="sun" class="sun-icon"></i>
                     <i data-lucide="moon" class="moon-icon"></i>
                     <span>Switch Theme</span>
@@ -50,12 +52,13 @@
                 <span>New Project</span>
             </button>
         </div>
-    </div>
+        <p class="empty-note loading-note" role="status">Loading&hellip;</p>
+    </main>
 
     <div class="modal-overlay" id="project-modal">
         <div class="modal-box">
             <div class="modal-header">
-                <h3>New Project</h3>
+                <h3 id="project-modal-title">New Project</h3>
                 <button class="modal-close" data-close aria-label="Close">&times;</button>
             </div>
             <form id="project-form">
@@ -65,7 +68,7 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-close>Cancel</button>
-                    <button type="submit" class="btn btn-primary">Create Project</button>
+                    <button type="submit" class="btn btn-primary" id="project-submit">Create Project</button>
                 </div>
             </form>
         </div>

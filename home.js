@@ -1,9 +1,10 @@
-// Home page: project cards, new projects, share links and logging out (theme.js holds the shared helpers)
+// Home page: project cards, new and renamed projects, and share links (theme.js holds the shared helpers)
 
 setupThemeToggle();
 
 const $ = id => document.getElementById(id);
 let data = { projects: [], tables: [] };
+let renaming = null; // the project being renamed; null while the project window creates one
 let sharing = null; // the project whose share window is open: "qa" or a project id
 
 async function api(method, path, body) {
@@ -27,6 +28,7 @@ function render() {
                     <p>${count} table${count === 1 ? "" : "s"}</p>
                 </a>
                 <div class="card-buttons">
+                    <button class="btn-icon" data-rename="${p.id}" title="Rename project" aria-label="Rename project ${escapeHTML(p.name)}"><i data-lucide="edit-3"></i></button>
                     <button class="btn-icon" data-share="${p.id}" title="Share (view only)" aria-label="Share ${escapeHTML(p.name)}"><i data-lucide="share-2"></i></button>
                     <button class="btn-icon btn-delete" data-delete="${p.id}" title="Delete project" aria-label="Delete project ${escapeHTML(p.name)}">
                         <i data-lucide="trash-2"></i>
@@ -52,9 +54,8 @@ function renderShare() {
     $("open-link").href = link;
     $("copy-link").innerText = "Copy";
     $("share-expires").value = info.expires || "";
-    const today = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, like the date input
-    $("share-warning").innerText = info.expires && info.expires < today
-        ? `This link stopped working after ${info.expires}. Change or clear the date to turn it back on.`
+    $("share-warning").innerText = info.expires && info.expires < today()
+        ? `This link stopped working after ${formatDate(info.expires)}. Change or clear the date to turn it back on.`
         : data.shareUrl.startsWith("http://127.0.0.1")
             ? "This link only works on this computer until you set SHARE_URL to your tunnel's address (see README)."
             : "The link works while this dashboard is online.";
@@ -68,9 +69,16 @@ function openShare(id) {
     $("share-link").select();
 }
 
-$("copy-link").onclick = e => {
-    const input = $("share-link");
-    navigator.clipboard.writeText(input.value).then(() => e.target.innerText = "Copied!", () => input.select());
+$("copy-link").onclick = async e => {
+    const button = e.target;
+    try {
+        await navigator.clipboard.writeText($("share-link").value);
+        button.innerText = "Copied!";
+        setTimeout(() => button.innerText = "Copy", 2000);
+    } catch { // the browser blocked it
+        $("share-link").select();
+        toast("Press Ctrl+C to copy the link");
+    }
 };
 
 $("share-expires").onchange = async e => {
@@ -85,31 +93,39 @@ $("reset-link").onclick = async () => {
 $("project-grid").addEventListener("click", async e => {
     const share = e.target.closest("[data-share]");
     if (share) return openShare(share.dataset.share === "qa" ? "qa" : Number(share.dataset.share));
+    const rename = e.target.closest("[data-rename]");
+    if (rename) return openProjectModal(data.projects.find(p => p.id == rename.dataset.rename));
     const del = e.target.closest("[data-delete]");
     if (!del) return;
     const name = data.projects.find(p => p.id == del.dataset.delete).name;
     if (await ask(`Delete project "${name}" with all its tables and rows? This cannot be undone.`, "Delete")
-        && await api("DELETE", `projects/${del.dataset.delete}`)) render();
+        && await api("DELETE", `projects/${del.dataset.delete}`)) keepFocus(render);
 });
 
-$("add-project").onclick = () => {
-    $("project-form").reset();
+// project: the one to rename, or nothing to create one
+function openProjectModal(project) {
+    renaming = project ?? null;
+    $("project-modal-title").innerText = project ? "Rename Project" : "New Project";
+    $("project-submit").innerText = project ? "Save" : "Create Project";
+    $("project-name").value = project?.name ?? "";
     openModal("project-modal");
-};
+}
+
+$("add-project").onclick = () => openProjectModal();
 
 $("project-form").onsubmit = async e => {
     e.preventDefault();
     e.submitter.disabled = true;
     const name = $("project-name").value.trim();
-    const saved = name && await api("POST", "projects", { name });
+    const saved = name && await api(renaming ? "PUT" : "POST", renaming ? `projects/${renaming.id}` : "projects", { name });
     e.submitter.disabled = false;
+    if (!saved) return;
+    if (renaming) {
+        render();
+        return closeModal("project-modal");
+    }
     // The newest project has the highest id
-    if (saved) location.href = `/project.html?id=${Math.max(...saved.projects.map(p => p.id))}`;
-};
-
-$("logout").onclick = async () => {
-    await fetch("/api/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-    location.href = "/login.html";
+    location.href = `/project.html?id=${Math.max(...saved.projects.map(p => p.id))}`;
 };
 
 lucide.createIcons(); // the fixed buttons get their icons even if the database is down

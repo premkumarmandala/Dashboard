@@ -79,6 +79,10 @@ try:
     assert call("GET", "/api/data") == (401, {"error": "Please log in."})
     assert call("POST", "/api/manual", {"release": "x"})[0] == 401
     assert request("GET", "/login.html")[0] == 200 and request("GET", "/vendor/inter.woff2")[0] == 200
+    for path in ("/favicon.svg", "/bg-light.svg", "/bg-dark.svg"):  # the login page and share links show them too
+        for base in (None, SHARE):
+            status, res, _ = request("GET", path, base=base)
+            assert status == 200 and res.getheader("Content-Type").startswith("image/svg+xml"), path
     for host in ("evil.example", f"evil.example:{httpd.server_port}", f"127.0.0.1:{httpd.server_port + 1}"):
         assert request("GET", "/login.html", headers={"Host": host})[0] == 403, host
     status, res, _ = request("GET", "/login.html")
@@ -129,6 +133,18 @@ try:
     cols.append({"name": "Tax", "type": "number"})
     status, data = call("PUT", f"/api/tables/{table['id']}", {"columns": cols})
     assert status == 200 and data["tables"][-1]["columns"] == cols
+    # Renaming columns moves the rows' values with them, even when two columns swap names
+    swapped = [{"name": "Sales", "type": "text"}, {"name": "Month", "type": "number"}, {"name": "VAT", "type": "number"}]
+    status, data = call("PUT", f"/api/tables/{table['id']}", {"name": "Costs", "columns": swapped, "renamed": {"Month": "Sales", "Sales": "Month", "Tax": "VAT"}})
+    assert status == 200 and data["tables"][-1]["name"] == "Costs" and data["tables"][-1]["columns"] == swapped
+    assert data["rows"][-1]["data"] == {"Sales": "O'Brien", "Month": 5}
+    for bad, code in (({"columns": cols}, 409), ({"columns": swapped[:2]}, 409), ({"columns": swapped, "renamed": {"VAT": "Month"}}, 409),
+                      ({"columns": swapped, "renamed": {"VAT": 1}}, 400), ({"columns": swapped, "renamed": []}, 400)):
+        assert call("PUT", f"/api/tables/{table['id']}", bad)[0] == code, bad
+    assert call("GET", "/api/data")[1]["rows"][-1]["data"] == {"Sales": "O'Brien", "Month": 5}
+    assert call("PUT", "/api/tables/999999", {"columns": cols})[0] == 404
+    status, data = call("PUT", f"/api/projects/{pid}", {"name": "Household"})
+    assert status == 200 and data["projects"][-1]["name"] == "Household"
     status, data = call("POST", "/api/projectTargets", {"projectId": pid, "title": "t", "category": "Automation", "date": "2027-01-31", "completed": False})
     assert status == 200 and data["projectTargets"][-1]["date"] == "2027-01-31" and data["projectTargets"][-1]["category"] == "Automation"
     assert call("POST", "/api/projectTargets", {"projectId": pid, "title": "t", "category": "x" * 41, "date": "2027-01-31"})[0] == 400

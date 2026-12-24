@@ -53,16 +53,21 @@ PAGES = {
     "/project.js": "project.js",
     "/styles.css": "styles.css",
     "/theme.js": "theme.js",
+    "/favicon.svg": "favicon.svg",
+    "/bg-light.svg": "bg-light.svg",
+    "/bg-dark.svg": "bg-dark.svg",
     "/vendor/chart.umd.min.js": "vendor/chart.umd.min.js",
     "/vendor/lucide.min.js": "vendor/lucide.min.js",
     "/vendor/inter.woff2": "vendor/inter.woff2",
     "/vendor/outfit.woff2": "vendor/outfit.woff2",
 }
-CONTENT_TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}
+CONTENT_TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml"}
 # The login page and what it needs; everything else on port 8000 needs a login
-PUBLIC = {"/login.html", "/login.js", "/styles.css", "/theme.js", "/vendor/inter.woff2", "/vendor/outfit.woff2", "/api/login"}
+PUBLIC = {"/login.html", "/login.js", "/styles.css", "/theme.js", "/favicon.svg", "/bg-light.svg", "/bg-dark.svg",
+          "/vendor/inter.woff2", "/vendor/outfit.woff2", "/api/login"}
 # What share links may load from port 8001
-SHARE_FILES = {"/qa.html", "/app.js", "/project.html", "/project.js", "/styles.css", "/theme.js", *(p for p in PAGES if p.startswith("/vendor/"))}
+SHARE_FILES = {"/qa.html", "/app.js", "/project.html", "/project.js", "/styles.css", "/theme.js", "/favicon.svg", "/bg-light.svg", "/bg-dark.svg",
+               *(p for p in PAGES if p.startswith("/vendor/"))}
 SECURITY_HEADERS = {
     # Only this site's own files may run or load, so an injected script or a file hijacked elsewhere can't
     "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; "
@@ -285,6 +290,23 @@ def validate(name, body):
                 raise ApiError(400, "Each value must be text (up to 1,000 characters), a number, a date or empty.")
 
 
+def rename_columns(conn, table_id, body):
+    """Rows store values under column names, so when {"renamed": {old name: new name}} renames a column, its values move too."""
+    renamed = body.get("renamed", {})
+    if not isinstance(renamed, dict) or not all(isinstance(n, str) for n in renamed.values()):
+        raise ApiError(400, "renamed must map old attribute names to new ones.")
+    table = conn.execute("SELECT columns FROM project_tables WHERE id = %s FOR UPDATE", [table_id]).fetchone()
+    if not table:
+        return  # the update that follows answers 404
+    kept = {renamed.get(c["name"], c["name"]) for c in table["columns"]}
+    if len(kept) < len(table["columns"]) or not kept <= {c["name"] for c in body["columns"]}:
+        # Another tab added or renamed a column since this page loaded; saving would hide that column's values
+        raise ApiError(409, "This table's columns changed in another tab. Refresh the page and try again.")
+    if renamed:
+        conn.execute("UPDATE project_rows SET data = (SELECT coalesce(jsonb_object_agg(coalesce(%s ->> key, key), value), '{}') "
+                     "FROM jsonb_each(data)) WHERE table_id = %s", [Jsonb(renamed), table_id])
+
+
 def write(conn, method, name, row_id, body):
     table, columns = TABLES[name]
     table = sql.Identifier(table)
@@ -292,6 +314,8 @@ def write(conn, method, name, row_id, body):
         cur = conn.execute(sql.SQL("DELETE FROM {} WHERE id = %s").format(table), [row_id])
     else:
         validate(name, body)
+        if method == "PUT" and name == "tables" and "columns" in body:
+            rename_columns(conn, row_id, body)
         keys = [k for k in columns if k in body and k not in NOT_WRITABLE[method]]
         if not keys:
             raise ApiError(400, "No known fields in request")

@@ -1,5 +1,8 @@
 // Shared by every page. Loaded first inside <body>, so the saved theme is applied before anything paints.
-// Also: theme switching, modal windows, confirm/alert dialogs, API calls, charts and small helpers.
+// Also: theme switching, modal windows, confirm/alert dialogs, API calls, charts, and what the two dashboard pages share.
+
+// A share link (?share=<token>) opens a dashboard page view-only, with only that project's data
+const shareToken = new URLSearchParams(location.search).get("share");
 
 const THEME_NAMES = { lightblue: "Light blue", dark: "Dark", light: "Light" };
 const savedTheme = localStorage.getItem("qa_dashboard_theme");
@@ -56,7 +59,7 @@ function closeModal(overlay) {
     overlay.classList.remove("active");
     modalStack.splice(modalStack.indexOf(overlay), 1);
     lockPageBehindModal();
-    overlay.opener?.focus();
+    refocus(overlay.opener);
     const resolve = overlay.resolve; // an ask() dialog waiting for its answer
     overlay.resolve = null;
     resolve?.(overlay.confirmed === true);
@@ -64,14 +67,34 @@ function closeModal(overlay) {
 
 function lockPageBehindModal() {
     const top = modalStack.at(-1);
-    [...document.body.children].forEach(el => el.inert = Boolean(top) && el !== top);
+    [...document.body.children].forEach(el => el.inert = Boolean(top) && el !== top && el.id !== "toast");
+}
+
+// Focuses an element. If a redraw replaced it, focuses its replacement (same data- attributes), or else the page
+function refocus(el) {
+    if (el?.isConnected) return el.focus();
+    if (!el) return;
+    const data = [...el.attributes].filter(a => a.name.startsWith("data-")).map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join("");
+    const again = data && document.querySelector(el.tagName + data);
+    if (again) return again.focus();
+    const main = document.querySelector("main");
+    main.tabIndex = -1;
+    main.focus({ preventScroll: true });
+}
+
+// Runs a redraw without throwing keyboard users back to the top of the page
+function keepFocus(redraw) {
+    const el = document.activeElement;
+    redraw();
+    if (el && !el.isConnected) refocus(el);
 }
 
 let pressedOn = null; // a drag that starts inside a form and ends on the backdrop is not a click outside
 document.addEventListener("pointerdown", e => pressedOn = e.target);
 document.addEventListener("click", e => {
     const closer = e.target.closest("[data-close]");
-    if (closer) closeModal(closer.closest(".modal-overlay"));
+    if (e.target.closest("#logout")) logout();
+    else if (closer) closeModal(closer.closest(".modal-overlay"));
     else if (e.target.classList.contains("modal-overlay") && pressedOn === e.target) closeModal(e.target);
 });
 document.addEventListener("keydown", e => {
@@ -81,6 +104,11 @@ document.addEventListener("keydown", e => {
         e.preventDefault();
         e.target.click();
     }
+});
+
+// Trimmed when the user leaves the field or submits, so "required" also refuses a field with only spaces
+document.addEventListener("change", e => {
+    if (e.target.matches("input[type=text], textarea")) e.target.value = e.target.value.trim();
 });
 
 // Styled stand-in for confirm(): resolves true only when the OK button is chosen
@@ -120,6 +148,16 @@ function ask(message, okText = "OK", cancelText = "Cancel") {
 // Styled stand-in for alert()
 const notify = message => ask(message, "OK", null);
 
+// A short message in the corner that goes away by itself
+document.body.insertAdjacentHTML("beforeend", `<div id="toast" role="status"></div>`);
+let toastTimer;
+function toast(message) {
+    const el = document.getElementById("toast");
+    el.textContent = message;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.textContent = "", 2500);
+}
+
 // ==========================================
 // API
 // ==========================================
@@ -138,13 +176,21 @@ async function apiCall(method, path, body) {
         }
         const json = await res.json().catch(() => ({})); // a proxy's error page is not JSON
         if (!res.ok) throw new Error(json.error || `The server answered with error ${res.status}.`);
+        if (method !== "GET") toast(method === "DELETE" ? "Deleted" : "Saved");
         return json;
     } catch (err) {
-        notify(new URLSearchParams(location.search).has("share")
+        notify(shareToken
             ? `Could not load this dashboard: ${err.message}\n\nThe link may be wrong or expired, or the dashboard is offline.`
             : `That didn't work: ${err.message}\n\nCheck your internet connection, then reload the page and try again.`);
         return null;
+    } finally {
+        document.querySelector(".loading-note")?.remove();
     }
+}
+
+async function logout() {
+    await fetch("/api/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    location.href = "/login.html";
 }
 
 // ==========================================
@@ -233,22 +279,119 @@ function formatDate(dateStr) {
     return isNaN(date.getTime()) ? dateStr : date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
+// Table cells stay on one line; long text wraps instead of stretching the table
+const wrapClass = value => String(value).length > 40 ? "wrap-cell" : "";
+
+// YYYY-MM-DD in local time, like a date input's value
+const today = () => new Date().toLocaleDateString("en-CA");
+
+// ==========================================
+// DASHBOARD PAGES (qa.html and project.html)
+// ==========================================
+
+function updateHeaderDate() {
+    document.getElementById("current-date-span").innerText =
+        new Date().toLocaleDateString("en-US", { weekday: "short", year: "numeric", month: "short", day: "numeric" });
+}
+
+function toggleSidebar(open) {
+    document.getElementById("sidebar").classList.toggle("active", open);
+    document.getElementById("mobile-toggle").setAttribute("aria-expanded", open);
+}
+
+// On small screens the sidebar is a menu: the button opens it, a tap outside or Escape closes it
+function setupSidebarToggle() {
+    const sidebar = document.getElementById("sidebar");
+    const button = document.getElementById("mobile-toggle");
+    const isOpen = () => sidebar.classList.contains("active");
+    button.onclick = () => toggleSidebar(!isOpen());
+    document.addEventListener("click", e => {
+        if (isOpen() && !sidebar.contains(e.target) && !button.contains(e.target)) toggleSidebar(false);
+    });
+    document.addEventListener("keydown", e => {
+        if (e.key !== "Escape" || !isOpen()) return;
+        toggleSidebar(false);
+        button.focus();
+    });
+}
+
+// Hides table rows and targets that don't contain the search text. Runs again after every redraw
+function applySearch() {
+    const query = document.getElementById("global-search").value.trim().toLowerCase();
+    const filter = (box, items, wrap) => {
+        box.querySelector(".no-matches")?.remove();
+        items.forEach(el => el.hidden = !el.textContent.toLowerCase().includes(query));
+        if (items.length && items.every(el => el.hidden)) {
+            box.insertAdjacentHTML("beforeend", wrap(`No matches for "${escapeHTML(query)}".`));
+        }
+    };
+    document.querySelectorAll("main tbody").forEach(tbody => filter(tbody, [...tbody.querySelectorAll("tr[data-row]")],
+        text => `<tr class="no-matches"><td colspan="${tbody.parentElement.tHead.rows[0].cells.length}" class="empty-note">${text}</td></tr>`));
+    const list = document.getElementById("targets-list-element");
+    filter(list, [...list.querySelectorAll(".target-todo-card")], text => `<div class="empty-note no-matches">${text}</div>`);
+}
+
+let targetFilter = "all";
+
+function setupTargetFilter(onChange) {
+    const chips = [...document.querySelectorAll(".filter-chip")];
+    chips.forEach(chip => chip.onclick = () => {
+        chips.forEach(c => {
+            c.classList.toggle("active", c === chip);
+            c.setAttribute("aria-pressed", c === chip);
+        });
+        targetFilter = chip.dataset.filter;
+        onChange();
+    });
+}
+
+// The QA page's categories have their own badge colors; any other category is blue
+const CATEGORY_BADGES = { Manual: "badge-neutral", Performance: "badge-success", Automation: "badge-info", Infrastructure: "badge-warning" };
+
+// Pending targets first, then by due date
+function renderTargetCards(targets) {
+    const list = targets
+        .filter(t => targetFilter === "all" || t.completed === (targetFilter === "completed"))
+        .sort((a, b) => a.completed === b.completed ? new Date(a.date) - new Date(b.date) : a.completed ? 1 : -1);
+    document.getElementById("targets-list-element").innerHTML = list.map(t => {
+        const overdue = !t.completed && t.date < today();
+        return `
+        <div class="target-todo-card ${t.completed ? "completed" : ""}">
+            <div class="target-card-top">
+                <label class="checkbox-container">
+                    <input type="checkbox" ${t.completed ? "checked" : ""} ${shareToken ? "disabled" : ""} data-action="toggleTarget" data-id="${t.id}" aria-label="Done: ${escapeHTML(t.title)}">
+                    <span class="checkmark"></span>
+                </label>
+                <span class="target-title-text">${escapeHTML(t.title)}</span>
+            </div>
+            <div class="target-card-meta">
+                ${t.category ? `<span class="badge ${CATEGORY_BADGES[t.category] || "badge-info"}">${escapeHTML(t.category)}</span>` : ""}
+                <span class="target-date-badge ${overdue ? "text-danger" : ""}"><i data-lucide="clock"></i><span>${overdue ? "Overdue: " : ""}${formatDate(t.date)}</span></span>
+                <button type="button" class="btn-icon btn-delete target-delete-btn" data-action="deleteTarget" data-id="${t.id}" title="Delete target" aria-label="Delete target ${escapeHTML(t.title)}"><i data-lucide="trash-2"></i></button>
+            </div>
+        </div>`;
+    }).join("") || `<div class="empty-note">No targets matching filter.</div>`;
+    lucide.createIcons();
+    applySearch();
+}
+
 // Sidebar tabs on the dashboard pages. The tab is kept in the address (#targets) so a reload stays on it.
 // onShow(tab) runs after each switch
 function setupTabs(onShow) {
     const items = [...document.querySelectorAll(".sidebar-menu li")];
     const search = document.getElementById("global-search");
     const show = tab => {
-        items.forEach(n => n.classList.toggle("active", n.dataset.tab === tab));
+        items.forEach(n => {
+            n.classList.toggle("active", n.dataset.tab === tab);
+            n.querySelector("a").setAttribute("aria-current", n.dataset.tab === tab ? "page" : "false");
+        });
         document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id === `tab-${tab}`));
-        // The overview has nothing to search, so say so instead of jumping to another tab mid-typing
-        search.disabled = tab === "overview";
-        search.placeholder = search.disabled ? "Search is off on Overview" : search.dataset.placeholder;
+        search.closest(".search-bar").hidden = tab === "overview"; // nothing to search there
         history.replaceState(null, "", `#${tab}`);
-        document.getElementById("sidebar").classList.remove("active");
+        toggleSidebar(false);
         onShow?.(tab);
     };
-    search.dataset.placeholder = search.placeholder;
+    search.addEventListener("input", applySearch);
     items.forEach(item => item.addEventListener("click", e => {
         e.preventDefault();
         show(item.dataset.tab);

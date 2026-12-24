@@ -2,9 +2,6 @@
 // APP STATE MANAGEMENT
 // ==========================================
 
-// A share link (?share=<token>) opens the page view-only, with only that project's data
-const shareToken = new URLSearchParams(location.search).get("share");
-
 let state = {
     manual: [],
     performance: [],
@@ -16,7 +13,7 @@ async function sync(method, path, body) {
     const data = await apiCall(method, path, body);
     if (!data) return false;
     Object.assign(state, data);
-    renderAll();
+    keepFocus(renderAll);
     return true;
 }
 
@@ -54,47 +51,16 @@ document.addEventListener("DOMContentLoaded", () => {
     setupTabNavigation();
     setupSubTabNavigation();
     setupThemeToggle(renderCharts);
-    setupSearch();
     setupModals();
     setupForms();
-    setupTargetsFilter();
+    setupTargetFilter(renderTargets);
     setupSidebarToggle();
     // Chart.js sizes the axes with the font it has; redraw once Inter is in, or the first digits get cut off
     document.fonts.ready.then(renderCharts);
 });
 
-// Update top bar date
-function updateHeaderDate() {
-    const dateSpan = document.getElementById("current-date-span");
-    if (dateSpan) {
-        const options = { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' };
-        dateSpan.innerText = new Date().toLocaleDateString('en-US', options);
-    }
-}
-
-function setupSidebarToggle() {
-    const sidebar = document.getElementById("sidebar");
-    const toggle = document.getElementById("mobile-toggle");
-    
-    if (toggle && sidebar) {
-        toggle.addEventListener("click", () => {
-            sidebar.classList.toggle("active");
-        });
-
-        // Close sidebar clicking outside on mobile view
-        document.addEventListener("click", (e) => {
-            if (window.innerWidth <= 1024 && 
-                !sidebar.contains(e.target) && 
-                !toggle.contains(e.target) && 
-                sidebar.classList.contains("active")) {
-                sidebar.classList.remove("active");
-            }
-        });
-    }
-}
-
 // ==========================================
-// NAVIGATION AND SEARCH
+// NAVIGATION
 // ==========================================
 
 function setupTabNavigation() {
@@ -125,8 +91,10 @@ function setupSubTabNavigation() {
         btn.addEventListener("click", () => {
             const subtabId = btn.getAttribute("data-subtab");
 
-            subTabBtns.forEach(b => b.classList.remove("active"));
-            btn.classList.add("active");
+            subTabBtns.forEach(b => {
+                b.classList.toggle("active", b === btn);
+                b.setAttribute("aria-pressed", b === btn);
+            });
 
             subPanels.forEach(panel => {
                 panel.classList.remove("active");
@@ -144,27 +112,6 @@ function setupSubTabNavigation() {
     });
 }
 
-function setupSearch() {
-    document.getElementById("global-search").addEventListener("input", applySearch);
-}
-
-// Also runs after every redraw, so saving a record doesn't drop the filter
-function applySearch() {
-    const query = document.getElementById("global-search").value.trim().toLowerCase();
-    const filter = els => els.forEach(el => el.style.display = el.textContent.toLowerCase().includes(query) ? "" : "none");
-    [["manual-table-body", state.manual], ["performance-table-body", state.performance]].forEach(([id, records]) => {
-        const tbody = document.getElementById(id);
-        tbody.querySelector(".no-matches")?.remove();
-        if (!records.length) return; // only the "nothing recorded" row is there
-        const rows = [...tbody.rows];
-        filter(rows);
-        if (rows.every(r => r.style.display === "none")) {
-            tbody.insertAdjacentHTML("beforeend", `<tr class="no-matches"><td colspan="8" class="empty-note">No matches for "${escapeHTML(query)}".</td></tr>`);
-        }
-    });
-    filter([...document.querySelectorAll(".target-todo-card")]);
-}
-
 // ==========================================
 // RENDER LOGIC
 // ==========================================
@@ -175,7 +122,6 @@ function renderAll() {
     renderPerformanceTable();
     renderTargets();
     renderCharts();
-    applySearch();
 }
 
 function renderOverview() {
@@ -189,12 +135,12 @@ function renderOverview() {
     const totalRegression = state.manual.reduce((sum, item) => sum + parseInt(item.regression || 0), 0);
 
     document.getElementById("manual-overview-title").innerText = `${manualReleasesCount} Release${manualReleasesCount !== 1 ? 's' : ''} Active`;
-    document.getElementById("manual-total-jira").innerText = totalJira;
-    document.getElementById("manual-total-cases").innerText = totalCases;
-    document.getElementById("manual-total-bugs").innerText = totalBugs;
-    document.getElementById("manual-total-sit").innerText = totalSit;
-    document.getElementById("manual-total-bat").innerText = totalBat;
-    document.getElementById("manual-total-regression").innerText = totalRegression;
+    document.getElementById("manual-total-jira").innerText = totalJira.toLocaleString();
+    document.getElementById("manual-total-cases").innerText = totalCases.toLocaleString();
+    document.getElementById("manual-total-bugs").innerText = totalBugs.toLocaleString();
+    document.getElementById("manual-total-sit").innerText = totalSit.toLocaleString();
+    document.getElementById("manual-total-bat").innerText = totalBat.toLocaleString();
+    document.getElementById("manual-total-regression").innerText = totalRegression.toLocaleString();
 
     // 2. Performance Testing Card Calculation
     const perfProjectsCount = state.performance.length;
@@ -204,18 +150,13 @@ function renderOverview() {
     const dryRunPercent = perfProjectsCount > 0 ? Math.round((passedDryRuns / perfProjectsCount) * 100) : 0;
 
     document.getElementById("performance-overview-title").innerText = `${perfProjectsCount} Project${perfProjectsCount !== 1 ? 's' : ''}`;
-    document.getElementById("perf-total-scripts").innerText = totalScripts;
-    document.getElementById("perf-total-loads").innerText = totalLoads;
+    document.getElementById("perf-total-scripts").innerText = totalScripts.toLocaleString();
+    document.getElementById("perf-total-loads").innerText = totalLoads.toLocaleString();
     document.getElementById("perf-dry-percent").innerText = `${dryRunPercent}%`;
 
-    const reportsReadyText = document.getElementById("perf-reports-status");
-    if (perfProjectsCount > 0) {
-        reportsReadyText.innerText = "Available";
-        reportsReadyText.className = "text-success";
-    } else {
-        reportsReadyText.innerText = "None";
-        reportsReadyText.className = "text-muted";
-    }
+    const filled = key => `${state.performance.filter(item => item[key].trim()).length}/${perfProjectsCount}`;
+    document.getElementById("perf-reports-count").innerText = filled("reports");
+    document.getElementById("perf-recs-count").innerText = filled("recommendations");
 
     // 3. Targets Progress Card Calculation
     const totalTargets = state.targets.length;
@@ -240,26 +181,27 @@ function renderManualTable() {
     tbody.innerHTML = "";
 
     if (state.manual.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" class="text-center" style="text-align: center; color: var(--text-muted); padding: 30px;">No manual testing activities recorded yet.${shareToken ? "" : ' Click "Add Release" to start.'}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="empty-note">No manual testing activities recorded yet.${shareToken ? "" : ' Click "Add Release" to start.'}</td></tr>`;
         return;
     }
 
     state.manual.forEach((item, index) => {
         const tr = document.createElement("tr");
+        tr.dataset.row = "";
         tr.innerHTML = `
-            <td class="table-release-name">${escapeHTML(item.release)}</td>
-            <td><span class="badge badge-info">${item.jira} Jiras</span></td>
-            <td><strong>${item.cases}</strong></td>
-            <td><span class="badge ${item.bugs > 0 ? 'badge-danger' : 'badge-success'}">${item.bugs} Bugs</span></td>
-            <td>${item.sit !== undefined ? item.sit : item.cases}</td>
-            <td>${item.bat !== undefined ? item.bat : (item.pat !== undefined ? item.pat : item.cases)}</td>
-            <td>${item.regression}</td>
+            <td class="table-release-name ${wrapClass(item.release)}">${escapeHTML(item.release)}</td>
+            <td><span class="badge badge-info">${item.jira.toLocaleString()} Jiras</span></td>
+            <td><strong>${item.cases.toLocaleString()}</strong></td>
+            <td><span class="badge ${item.bugs > 0 ? 'badge-danger' : 'badge-success'}">${item.bugs.toLocaleString()} Bugs</span></td>
+            <td>${item.sit.toLocaleString()}</td>
+            <td>${item.bat.toLocaleString()}</td>
+            <td>${item.regression.toLocaleString()}</td>
             <td class="actions-col">
                 <div class="action-btns">
-                    <button class="btn-icon btn-edit" data-action="editManual" data-arg="${index}" title="Edit release details" aria-label="Edit ${escapeHTML(item.release)}">
+                    <button class="btn-icon btn-edit" data-action="editManual" data-id="${index}" title="Edit release details" aria-label="Edit ${escapeHTML(item.release)}">
                         <i data-lucide="edit-3"></i>
                     </button>
-                    <button class="btn-icon btn-delete" data-action="deleteManual" data-arg="${index}" title="Delete release record" aria-label="Delete ${escapeHTML(item.release)}">
+                    <button class="btn-icon btn-delete" data-action="deleteManual" data-id="${index}" title="Delete release record" aria-label="Delete ${escapeHTML(item.release)}">
                         <i data-lucide="trash-2"></i>
                     </button>
                 </div>
@@ -276,7 +218,7 @@ function renderPerformanceTable() {
     tbody.innerHTML = "";
 
     if (state.performance.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" class="text-center" style="text-align: center; color: var(--text-muted); padding: 30px;">No performance projects recorded yet.${shareToken ? "" : ' Click "Add Project" to start.'}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="empty-note">No performance projects recorded yet.${shareToken ? "" : ' Click "Add Project" to start.'}</td></tr>`;
         return;
     }
 
@@ -287,28 +229,29 @@ function renderPerformanceTable() {
         else dryBadgeClass = "badge-warning";
 
         const tr = document.createElement("tr");
+        tr.dataset.row = "";
         tr.innerHTML = `
-            <td class="table-release-name">${escapeHTML(item.project)}</td>
-            <td><strong>${item.scripts} APIs</strong></td>
-            <td>${item.testData} records</td>
+            <td class="table-release-name ${wrapClass(item.project)}">${escapeHTML(item.project)}</td>
+            <td><strong>${item.scripts.toLocaleString()} APIs</strong></td>
+            <td>${item.testData.toLocaleString()} records</td>
             <td><span class="badge ${dryBadgeClass}">${item.dryRun}</span></td>
-            <td><span class="badge badge-info">${item.loadTests} Runs</span></td>
+            <td><span class="badge badge-info">${item.loadTests.toLocaleString()} Runs</span></td>
             <td>
-                <button type="button" class="view-btn" data-action="viewReports" data-arg="${index}" aria-label="View report for ${escapeHTML(item.project)}">
+                <button type="button" class="view-btn" data-action="viewReports" data-id="${index}" aria-label="View report for ${escapeHTML(item.project)}">
                     <i data-lucide="file-text"></i> View Report
                 </button>
             </td>
             <td>
-                <button type="button" class="view-btn" data-action="viewRecommendations" data-arg="${index}" aria-label="Recommendations for ${escapeHTML(item.project)}">
+                <button type="button" class="view-btn" data-action="viewRecommendations" data-id="${index}" aria-label="Recommendations for ${escapeHTML(item.project)}">
                     <i data-lucide="lightbulb"></i> Recommendations
                 </button>
             </td>
             <td class="actions-col">
                 <div class="action-btns">
-                    <button class="btn-icon btn-edit" data-action="editPerformance" data-arg="${index}" title="Edit project details" aria-label="Edit ${escapeHTML(item.project)}">
+                    <button class="btn-icon btn-edit" data-action="editPerformance" data-id="${index}" title="Edit project details" aria-label="Edit ${escapeHTML(item.project)}">
                         <i data-lucide="edit-3"></i>
                     </button>
-                    <button class="btn-icon btn-delete" data-action="deletePerformance" data-arg="${index}" title="Delete project record" aria-label="Delete ${escapeHTML(item.project)}">
+                    <button class="btn-icon btn-delete" data-action="deletePerformance" data-id="${index}" title="Delete project record" aria-label="Delete ${escapeHTML(item.project)}">
                         <i data-lucide="trash-2"></i>
                     </button>
                 </div>
@@ -320,77 +263,8 @@ function renderPerformanceTable() {
     lucide.createIcons();
 }
 
-let activeTargetFilter = "all";
-
-function setupTargetsFilter() {
-    const filterChips = document.querySelectorAll(".filter-chip");
-    filterChips.forEach(chip => {
-        chip.addEventListener("click", () => {
-            filterChips.forEach(c => c.classList.remove("active"));
-            chip.classList.add("active");
-            activeTargetFilter = chip.getAttribute("data-filter");
-            renderTargets();
-        });
-    });
-}
-
 function renderTargets() {
-    const targetsList = document.getElementById("targets-list-element");
-    targetsList.innerHTML = "";
-
-    let filteredTargets = state.targets;
-    if (activeTargetFilter === "pending") {
-        filteredTargets = state.targets.filter(t => !t.completed);
-    } else if (activeTargetFilter === "completed") {
-        filteredTargets = state.targets.filter(t => t.completed);
-    }
-
-    if (filteredTargets.length === 0) {
-        targetsList.innerHTML = `<div class="no-targets" style="grid-column: 1 / -1; text-align: center; color: var(--text-muted); padding: 40px;">No targets matching filter criteria.</div>`;
-        return;
-    }
-
-    // Sort targets: uncompleted first, then completed. Next sorted by due date
-    filteredTargets.sort((a,b) => {
-        if (a.completed === b.completed) {
-            return new Date(a.date) - new Date(b.date);
-        }
-        return a.completed ? 1 : -1;
-    });
-
-    filteredTargets.forEach(target => {
-        let catBadgeClass = "badge-info";
-        if (target.category === "Performance") catBadgeClass = "badge-success";
-        else if (target.category === "Automation") catBadgeClass = "badge-info";
-        else if (target.category === "Infrastructure") catBadgeClass = "badge-warning";
-        else catBadgeClass = "badge-danger";
-
-        const card = document.createElement("div");
-        card.className = `target-todo-card ${target.completed ? 'completed' : ''}`;
-        card.innerHTML = `
-            <div class="target-card-top">
-                <label class="checkbox-container">
-                    <input type="checkbox" ${target.completed ? 'checked' : ''} ${shareToken ? 'disabled' : ''} data-toggle-target="${target.id}" aria-label="Done: ${escapeHTML(target.title)}">
-                    <span class="checkmark"></span>
-                </label>
-                <span class="target-title-text">${escapeHTML(target.title)}</span>
-            </div>
-            <div class="target-card-meta">
-                <span class="badge ${catBadgeClass}">${target.category}</span>
-                <span class="target-date-badge">
-                    <i data-lucide="clock"></i>
-                    <span>${formatDate(target.date)}</span>
-                </span>
-                <button type="button" class="target-delete-btn" data-action="deleteTarget" data-arg="${target.id}" title="Delete target" aria-label="Delete target ${escapeHTML(target.title)}">
-                    <i data-lucide="trash-2"></i>
-                </button>
-            </div>
-        `;
-        targetsList.appendChild(card);
-    });
-
-    lucide.createIcons();
-    applySearch(); // the filter chips and a failed tick redraw targets without renderAll
+    renderTargetCards(state.targets);
 }
 
 // ==========================================
@@ -576,10 +450,10 @@ function setupForms() {
 const ROW_ACTIONS = ["editManual", "deleteManual", "editPerformance", "deletePerformance", "viewReports", "viewRecommendations", "deleteTarget"];
 document.addEventListener("click", e => {
     const el = e.target.closest("[data-action]");
-    if (el && ROW_ACTIONS.includes(el.dataset.action)) window[el.dataset.action](Number(el.dataset.arg));
+    if (el && ROW_ACTIONS.includes(el.dataset.action)) window[el.dataset.action](Number(el.dataset.id));
 });
 document.addEventListener("change", e => {
-    if (e.target.dataset.toggleTarget) toggleTarget(Number(e.target.dataset.toggleTarget));
+    if (e.target.dataset.action === "toggleTarget") toggleTarget(Number(e.target.dataset.id));
 });
 
 window.editManual = function(index) {
@@ -602,16 +476,35 @@ window.deletePerformance = async function(index) {
     }
 };
 
+// Escaped text whose web addresses are clickable. Split first, so escaping can't change an address
+function linkify(text) {
+    return text.split(/(https?:\/\/[^\s<>"']*[^\s<>"'.,;:!?)])/).map((part, i) => i % 2
+        ? `<a href="${escapeHTML(part)}" target="_blank" rel="noopener noreferrer">${escapeHTML(part)}</a>`
+        : escapeHTML(part)).join("");
+}
+
+// Lines starting with "- " become a bullet list, other lines paragraphs
+function textToHTML(text) {
+    let html = "", inList = false;
+    text.split("\n").forEach(line => {
+        const item = line.match(/^\s*-\s+(.*)/);
+        if (Boolean(item) !== inList) html += item ? "<ul>" : "</ul>";
+        inList = Boolean(item);
+        if (item) html += `<li>${linkify(item[1])}</li>`;
+        else if (line.trim()) html += `<p>${linkify(line)}</p>`;
+    });
+    return html + (inList ? "</ul>" : "");
+}
+
 window.viewReports = function(index) {
     const item = state.performance[index];
     const content = `
         <div class="view-item">
             <h4>Performance Analysis for ${escapeHTML(item.project)}</h4>
-            <p>${escapeHTML(item.reports).replace(/\n/g, '<br>')}</p>
-            <br>
+            ${textToHTML(item.reports)}
             <ul>
                 <li><strong>Associated APIs/Scripts:</strong> ${item.scripts}</li>
-                <li><strong>Generated Test Data Volume:</strong> ${item.testData} records</li>
+                <li><strong>Generated Test Data Volume:</strong> ${item.testData.toLocaleString()} records</li>
                 <li><strong>Dry Run Status:</strong> ${item.dryRun}</li>
                 <li><strong>Total Load Iterations:</strong> ${item.loadTests}</li>
             </ul>
@@ -626,24 +519,16 @@ window.viewRecommendations = function(index) {
     
     let content = "";
     if (rawRecs) {
-        const recsHTML = escapeHTML(rawRecs)
-            .replace(/\n/g, '<br>')
-            .replace(/-\s+(.*?)(<br>|$)/g, '<li>$1</li>');
-
         content = `
             <div class="view-item">
                 <h4>Optimizations for ${escapeHTML(item.project)}</h4>
                 <p>Based on performance metrics under peak loads, the following updates are recommended:</p>
-                <ul>
-                    ${recsHTML.includes("<li>") ? recsHTML : `<li>${recsHTML}</li>`}
-                </ul>
+                ${textToHTML(rawRecs)}
             </div>
         `;
     } else {
         content = `
-            <div class="view-item" style="text-align: center; color: var(--text-muted); padding: 20px 0;">
-                <p>No recommendations recorded for ${escapeHTML(item.project)} yet.</p>
-            </div>
+            <p class="empty-note">No recommendations recorded for ${escapeHTML(item.project)} yet.</p>
         `;
     }
     openViewerModal(`Recommendations: ${item.project}`, content);
